@@ -5,7 +5,12 @@ import json
 import pytest
 import pytest_httpx
 
-from simplefin.client import SimpleFINClient
+from simplefin.client import (
+    ClientNotInitializedError,
+    InvalidSetupTokenError,
+    SimpleFINClient,
+    SimpleFINError,
+)
 
 
 def test_get_access_url(httpx_mock: pytest_httpx.HTTPXMock):
@@ -17,6 +22,16 @@ def test_get_access_url(httpx_mock: pytest_httpx.HTTPXMock):
 
     result = SimpleFINClient.get_access_url(setup_token)
     assert result == access_url
+
+
+def test_get_access_url_invalid_token(httpx_mock: pytest_httpx.HTTPXMock):
+    claim_url = "https://mock-simplefin/claim"
+    setup_token = base64.b64encode(claim_url.encode("utf-8")).decode("utf-8")
+
+    httpx_mock.add_response(method="POST", url=claim_url, status_code=403)
+
+    with pytest.raises(InvalidSetupTokenError, match="Invalid setup token"):
+        SimpleFINClient.get_access_url(setup_token)
 
 
 def test_get_accounts(httpx_mock: pytest_httpx.HTTPXMock):
@@ -92,5 +107,10 @@ def test_get_info(httpx_mock: pytest_httpx.HTTPXMock):
 def test_uninitialized_client_raises():
     client = SimpleFINClient()
 
-    with pytest.raises(Exception, match="Client not initialized"):
+    with pytest.raises(ClientNotInitializedError, match="Client not initialized"):
         client.get_accounts()
+
+
+def test_exceptions_share_base_class():
+    assert issubclass(ClientNotInitializedError, SimpleFINError)
+    assert issubclass(InvalidSetupTokenError, SimpleFINError)
