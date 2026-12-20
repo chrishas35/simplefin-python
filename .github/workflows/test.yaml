@@ -80,3 +80,26 @@ jobs:
         # Run even if formatting fails, so both reports show
         if: ${{ !cancelled() }}
         run: uv run ruff check --output-format=github
+
+  typecheck:
+    name: Type Check
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install the project
+        run: uv sync --locked --dev
+
+      - name: Type check
+        run: uv run ty check --output-format=github
