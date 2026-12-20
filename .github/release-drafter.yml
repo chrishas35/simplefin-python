@@ -1,32 +1,45 @@
 # Release drafter configuration https://github.com/release-drafter/release-drafter#configuration
 
-name-template: "$NEXT_MINOR_VERSION"
-tag-template: "$NEXT_MINOR_VERSION"
+# The next version is resolved from the labels of the merged PRs: the highest
+# semver-increment among the matching categories wins. publish.yaml uses the
+# same resolved version for dev builds, so they stay in sync with the draft.
+name-template: "$RESOLVED_VERSION"
+tag-template: "$RESOLVED_VERSION"
 
 categories:
   - type: "pre-exclude"
     when:
       label: "skip-changelog"
   - title: "Breaking Changes"
+    # Pre-1.0, breaking changes bump the minor version; use major after 1.0
+    semver-increment: "minor"
     when:
       labels: [breaking]
   - title: "Features"
+    semver-increment: "minor"
     when:
       labels: [enhancement, feature]
   - title: "Fixes & Refactoring"
+    semver-increment: "patch"
     when:
       labels: [bug, refactoring, bugfix, fix]
   - title: "Build System & CI/CD"
+    semver-increment: "patch"
     collapse-after: 0
     when:
       labels: [build, ci, testing]
   - title: "Documentation"
+    semver-increment: "patch"
     when:
       labels: [documentation]
   - title: "Dependency Updates"
+    semver-increment: "patch"
     collapse-after: 0
     when:
       labels: [dependencies]
+  # Unlabeled changes bump the patch version
+  - type: "version-resolver"
+    semver-increment: "patch"
 
 category-template: "### $TITLE"
 
@@ -35,4 +48,4 @@ template: |
 
   $CHANGES
 
-  **Full Changelog**: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...$NEXT_MINOR_VERSION
+  **Full Changelog**: https://github.com/$OWNER/$REPOSITORY/compare/$PREVIOUS_TAG...$RESOLVED_VERSION
