@@ -12,7 +12,7 @@ from simplefin.client import SimpleFINClient
 
 
 def epoch_to_datetime(epoch: int) -> datetime:
-    return datetime.datetime.fromtimestamp(epoch, tz=datetime.timezone.utc)
+    return datetime.datetime.fromtimestamp(epoch, tz=datetime.UTC)
 
 
 class DateTimeEncoder(json.JSONEncoder):
