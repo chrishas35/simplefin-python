@@ -21,6 +21,12 @@ See [#1](https://github.com/chrishas35/simplefin-python/issues/1) for discussion
 
 Your Access URL will need to be stored in an environment variable called `SIMPLEFIN_ACCESS_URL` for future CLI calls.
 
+Use `simplefin accounts --format csv > accounts.csv` or
+`simplefin transactions ACCOUNT_ID --format csv > transactions.csv` for a header
+and one row per record. Posted dates use UTC (YYYY-MM-DD). Unposted dates
+are blank. Import identifiers and descriptions as text in spreadsheets to
+avoid interpreting their contents as numbers or formulas.
+
 Examples below leverage the SimpleFIN Bridge Demo Access URL of `https://demo:demo@beta-bridge.simplefin.org/simplefin`. Real world Account IDs will be in the format of `ACT-[guid]`.
 
 #### Get accounts
