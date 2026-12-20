@@ -35,3 +35,11 @@ raw-options = { local_scheme = "no-local-version" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/simplefin"]
+
+[tool.ruff.lint]
+# Import conventions, e.g. `import datetime as dt` (ruff's default aliases)
+extend-select = ["ICN"]
+
+[tool.ruff.lint.flake8-import-conventions]
+# Always use the `dt` module alias rather than `from datetime import ...`
+banned-from = ["datetime"]

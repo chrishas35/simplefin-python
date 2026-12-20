@@ -1,6 +1,6 @@
+import datetime as dt
 import logging
 from base64 import b64decode
-from datetime import date, datetime
 from functools import wraps
 
 import httpx
@@ -59,11 +59,11 @@ class SimpleFINClient:
         return accounts[0] if accounts else None
 
     @ensure_client_initialized
-    def get_transactions(self, account_id: str, start_date: date):
-        dt = datetime.combine(start_date, datetime.min.time())
+    def get_transactions(self, account_id: str, start_date: dt.date):
+        start_dt = dt.datetime.combine(start_date, dt.datetime.min.time())
         response = self.client.get(
             "/accounts",
-            params={"account": account_id, "start-date": int(dt.timestamp())},
+            params={"account": account_id, "start-date": int(start_dt.timestamp())},
         )
         response.raise_for_status()
 
