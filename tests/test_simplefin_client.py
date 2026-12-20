@@ -1,5 +1,5 @@
 import base64
-import datetime
+import datetime as dt
 import json
 
 import pytest
@@ -59,13 +59,13 @@ def test_get_transactions(httpx_mock: pytest_httpx.HTTPXMock):
     access_url = "https://mock-simplefin/access"
     client = SimpleFINClient(access_url=access_url)
     account_id = "Demo Savings"
-    start_date = datetime.date(2025, 1, 9)
+    start_date = dt.date(2025, 1, 9)
     with open("tests/fixtures/transactions.json") as f:
         transactions_response = json.load(f)
 
     httpx_mock.add_response(
         method="GET",
-        url=f"{access_url}/accounts?account={account_id}&start-date={int(datetime.datetime.combine(start_date, datetime.time.min).timestamp())}",
+        url=f"{access_url}/accounts?account={account_id}&start-date={int(dt.datetime.combine(start_date, dt.time.min).timestamp())}",
         json=transactions_response,
     )
 

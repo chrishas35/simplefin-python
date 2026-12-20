@@ -50,3 +50,11 @@ branch = true
 [tool.coverage.report]
 # Floor just below current coverage, to catch regressions; raise as tests are added
 fail_under = 55
+
+[tool.ruff.lint]
+# Import conventions, e.g. `import datetime as dt` (ruff's default aliases)
+extend-select = ["ICN"]
+
+[tool.ruff.lint.flake8-import-conventions]
+# Always use the `dt` module alias rather than `from datetime import ...`
+banned-from = ["datetime"]
