@@ -48,8 +48,7 @@ jobs:
         run: uv sync --locked --all-extras --dev
 
       - name: Run tests
-        # For example, using `pytest`
-        run: uv run pytest tests
+        run: uv run pytest
 
   lint:
     name: Lint
