@@ -1,8 +1,9 @@
 # Release drafter configuration https://github.com/release-drafter/release-drafter#configuration
 
 # The next version is resolved from the labels of the merged PRs: the highest
-# semver-increment among the matching categories wins. publish.yaml uses the
-# same resolved version for dev builds, so they stay in sync with the draft.
+# semver-increment among the matching categories wins, and it is never lower
+# than patch. publish.yaml uses the same resolved version for dev builds, so
+# they stay in sync with the draft.
 name-template: "$RESOLVED_VERSION"
 tag-template: "$RESOLVED_VERSION"
 
@@ -37,9 +38,12 @@ categories:
     collapse-after: 0
     when:
       labels: [dependencies]
-  # Unlabeled changes bump the patch version
+  # Bumps the minor version without adding a release-notes section,
+  # e.g. for PRs that raise a runtime dependency minimum
   - type: "version-resolver"
-    semver-increment: "patch"
+    semver-increment: "minor"
+    when:
+      label: "minor"
 
 category-template: "### $TITLE"
 
