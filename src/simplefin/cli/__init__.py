@@ -1,4 +1,4 @@
-import datetime
+import datetime as dt
 import json
 import os
 
@@ -11,15 +11,15 @@ from rich.table import Table
 from simplefin.client import SimpleFINClient
 
 
-def epoch_to_datetime(epoch: int) -> datetime:
-    return datetime.datetime.fromtimestamp(epoch, tz=datetime.UTC)
+def epoch_to_datetime(epoch: int) -> dt.datetime:
+    return dt.datetime.fromtimestamp(epoch, tz=dt.UTC)
 
 
 class DateTimeEncoder(json.JSONEncoder):
-    def default(self, obj):
-        if isinstance(obj, datetime.datetime):
-            return obj.isoformat()
-        return super().default(obj)
+    def default(self, o):
+        if isinstance(o, dt.datetime):
+            return o.isoformat()
+        return super().default(o)
 
 
 @click.group()
@@ -93,7 +93,7 @@ def accounts(format: str) -> None:
 )
 def transactions(account_id: str, format: str, lookback_days: int) -> None:
     c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
-    start_dt = datetime.date.today() - datetime.timedelta(days=lookback_days)
+    start_dt = dt.date.today() - dt.timedelta(days=lookback_days)
     resp = c.get_transactions(account_id, start_dt)
 
     console = Console()

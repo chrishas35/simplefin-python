@@ -1,6 +1,6 @@
+import datetime as dt
 import logging
 from base64 import b64decode
-from datetime import date, datetime
 from functools import wraps
 
 import httpx
@@ -12,7 +12,8 @@ logger = logging.getLogger(__name__)
 def ensure_client_initialized(func):
     @wraps(func)
     def wrapper(self, *args, **kwargs):
-        if not self.client or not self.client.base_url:
+        # httpx.URL is always truthy, so check its string form
+        if not self.client or not str(self.client.base_url):
             raise Exception(
                 "Client not initialized. Be sure you pass an access_ur when initializing the client."
             )
@@ -27,7 +28,7 @@ class SimpleFINClient:
         access_url: str | None = None,
         http_client: httpx.Client | None = None,
     ):
-        self.client = http_client or httpx.Client(base_url=access_url, timeout=30)
+        self.client = http_client or httpx.Client(base_url=access_url or "", timeout=30)
 
     @staticmethod
     def get_access_url(setup_token: str):
@@ -58,11 +59,11 @@ class SimpleFINClient:
         return accounts[0] if accounts else None
 
     @ensure_client_initialized
-    def get_transactions(self, account_id: str, start_date: date):
-        dt = datetime.combine(start_date, datetime.min.time())
+    def get_transactions(self, account_id: str, start_date: dt.date):
+        start_dt = dt.datetime.combine(start_date, dt.datetime.min.time())
         response = self.client.get(
             "/accounts",
-            params={"account": account_id, "start-date": int(dt.timestamp())},
+            params={"account": account_id, "start-date": int(start_dt.timestamp())},
         )
         response.raise_for_status()
 
