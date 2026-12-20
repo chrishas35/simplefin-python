@@ -3,5 +3,16 @@
   "extends": [
     "config:best-practices"
   ],
-  "labels": ["dependencies"]
+  "labels": ["dependencies"],
+  "constraints": {
+    "ghActionsLock": "v0.5.1"
+  },
+  "packageRules": [
+    {
+      "description": "Actions are pinned by .github/workflows/actions.lock instead of inline digests",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action"],
+      "pinDigests": false
+    }
+  ]
 }
