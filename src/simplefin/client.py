@@ -2,7 +2,6 @@ import logging
 from base64 import b64decode
 from datetime import date, datetime
 from functools import wraps
-from typing import Optional
 
 import httpx
 
@@ -22,11 +21,11 @@ def ensure_client_initialized(func):
     return wrapper
 
 
-class SimpleFINClient(object):
+class SimpleFINClient:
     def __init__(
         self,
-        access_url: Optional[str] = None,
-        http_client: Optional[httpx.Client] = None,
+        access_url: str | None = None,
+        http_client: httpx.Client | None = None,
     ):
         self.client = http_client or httpx.Client(base_url=access_url, timeout=30)
 
