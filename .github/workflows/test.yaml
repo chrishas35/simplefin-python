@@ -9,8 +9,19 @@ on:
 
 jobs:
   test:
-    name: Run Tests
+    name: Run Tests (${{ matrix.python-version }})
     runs-on: ubuntu-26.04
+    # Pre-release Pythons are allowed to fail without failing the workflow
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.13", "3.14", "3.15"]
+        experimental: [false]
+        include:
+          # Next Python release; resolves to the latest pre-release until it ships
+          - python-version: "3.16"
+            experimental: true
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -20,6 +31,7 @@ jobs:
         with:
           enable-cache: true
           cache-dependency-glob: "uv.lock"
+          python-version: ${{ matrix.python-version }}
 
       - name: Install the project
         run: uv sync --all-extras --dev
