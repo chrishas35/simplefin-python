@@ -55,8 +55,6 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
-    # Not required yet: findings are reported without failing the workflow
-    continue-on-error: true
 
     steps:
       - uses: actions/checkout@v7.0.1

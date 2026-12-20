@@ -8,14 +8,25 @@ import httpx
 logger = logging.getLogger(__name__)
 
 
-# TODO: Custom exception, if still required?
+class SimpleFINError(Exception):
+    """Base class for errors raised by the SimpleFIN client."""
+
+
+class ClientNotInitializedError(SimpleFINError):
+    """Raised when a request is made without an access URL."""
+
+
+class InvalidSetupTokenError(SimpleFINError):
+    """Raised when a setup token is rejected while claiming an access URL."""
+
+
 def ensure_client_initialized(func):
     @wraps(func)
     def wrapper(self, *args, **kwargs):
         # httpx.URL is always truthy, so check its string form
         if not self.client or not str(self.client.base_url):
-            raise Exception(
-                "Client not initialized. Be sure you pass an access_ur when initializing the client."
+            raise ClientNotInitializedError(
+                "Client not initialized. Be sure you pass an access_url when initializing the client."
             )
         return func(self, *args, **kwargs)
 
@@ -36,7 +47,7 @@ class SimpleFINClient:
         response = httpx.post(claim_url)
 
         if response.status_code == 403:
-            raise Exception("Invalid setup token")
+            raise InvalidSetupTokenError("Invalid setup token")
         else:
             response.raise_for_status()
 
