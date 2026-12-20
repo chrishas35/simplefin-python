@@ -48,8 +48,10 @@ source_pkgs = ["simplefin"]
 branch = true
 
 [tool.coverage.report]
-# Floor just below current coverage, to catch regressions; raise as tests are added
-fail_under = 55
+# Floor a little below current coverage (100%), to catch regressions
+fail_under = 95
+# Script entry point, only run when the module is executed directly
+exclude_also = ['if __name__ == "__main__":']
 
 [tool.ruff.lint]
 # Import conventions, e.g. `import datetime as dt` (ruff's default aliases)
