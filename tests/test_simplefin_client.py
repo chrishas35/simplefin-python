@@ -2,7 +2,7 @@ import base64
 import datetime
 import json
 
-import httpx
+import pytest
 import pytest_httpx
 
 from simplefin.client import SimpleFINClient
@@ -77,7 +77,7 @@ def test_get_transactions(httpx_mock: pytest_httpx.HTTPXMock):
     # assert transactions[1]["payee"] == "Grocery store"
 
 
-def test_get_info(httpx_mock: httpx.MockTransport):
+def test_get_info(httpx_mock: pytest_httpx.HTTPXMock):
     access_url = "https://mock-simplefin/access"
     client = SimpleFINClient(access_url=access_url)
     with open("tests/fixtures/info.json") as f:
@@ -87,3 +87,10 @@ def test_get_info(httpx_mock: httpx.MockTransport):
 
     info = client.get_info()
     assert info["versions"] == ["1.0"]
+
+
+def test_uninitialized_client_raises():
+    client = SimpleFINClient()
+
+    with pytest.raises(Exception, match="Client not initialized"):
+        client.get_accounts()

@@ -11,15 +11,15 @@ from rich.table import Table
 from simplefin.client import SimpleFINClient
 
 
-def epoch_to_datetime(epoch: int) -> datetime:
+def epoch_to_datetime(epoch: int) -> datetime.datetime:
     return datetime.datetime.fromtimestamp(epoch, tz=datetime.UTC)
 
 
 class DateTimeEncoder(json.JSONEncoder):
-    def default(self, obj):
-        if isinstance(obj, datetime.datetime):
-            return obj.isoformat()
-        return super().default(obj)
+    def default(self, o):
+        if isinstance(o, datetime.datetime):
+            return o.isoformat()
+        return super().default(o)
 
 
 @click.group()
