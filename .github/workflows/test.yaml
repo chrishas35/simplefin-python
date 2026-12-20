@@ -39,6 +39,11 @@ jobs:
           cache-dependency-glob: "uv.lock"
           python-version: ${{ matrix.python-version }}
 
+      - name: Set up Python
+        # Install a uv-managed Python so the latest patch release is used
+        # instead of an older system Python on the runner
+        run: uv python install
+
       - name: Install the project
         run: uv sync --all-extras --dev
 
