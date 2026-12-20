@@ -24,6 +24,7 @@ build-backend = "hatchling.build"
 dev = [
     "cogapp>=3.6.1",
     "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
     "pytest-httpx>=0.36.2",
     "ruff>=0.17.8",
     "ty>=1.5.0",
@@ -35,3 +36,17 @@ raw-options = { local_scheme = "no-local-version" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/simplefin"]
+
+[tool.pytest]
+minversion = "9.0"
+strict = true
+testpaths = ["tests"]
+addopts = ["--cov", "--cov-report=term-missing"]
+
+[tool.coverage.run]
+source_pkgs = ["simplefin"]
+branch = true
+
+[tool.coverage.report]
+# Floor just below current coverage, to catch regressions; raise as tests are added
+fail_under = 55
