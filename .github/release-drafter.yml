@@ -17,12 +17,14 @@ categories:
     when:
       labels: [bug, refactoring, bugfix, fix]
   - title: "Build System & CI/CD"
+    collapse-after: 0
     when:
       labels: [build, ci, testing]
   - title: "Documentation"
     when:
       labels: [documentation]
   - title: "Dependency Updates"
+    collapse-after: 0
     when:
       labels: [dependencies]
 
