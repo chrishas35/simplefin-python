@@ -4,23 +4,29 @@ name-template: "$NEXT_MINOR_VERSION"
 tag-template: "$NEXT_MINOR_VERSION"
 
 categories:
+  - type: "pre-exclude"
+    when:
+      label: "skip-changelog"
   - title: "Breaking Changes"
-    labels: [breaking]
+    when:
+      labels: [breaking]
   - title: "Features"
-    labels: [enhancement, feature]
+    when:
+      labels: [enhancement, feature]
   - title: "Fixes & Refactoring"
-    labels: [bug, refactoring, bugfix, fix]
+    when:
+      labels: [bug, refactoring, bugfix, fix]
   - title: "Build System & CI/CD"
-    labels: [build, ci, testing]
+    when:
+      labels: [build, ci, testing]
   - title: "Documentation"
-    labels: [documentation]
+    when:
+      labels: [documentation]
   - title: "Dependency Updates"
-    labels: [dependencies]
+    when:
+      labels: [dependencies]
 
 category-template: "### $TITLE"
-
-exclude-labels:
-  - 'skip-changelog'
 
 template: |
   ## What's Changed
