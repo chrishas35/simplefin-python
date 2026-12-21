@@ -11,6 +11,8 @@ from rich.text import Text
 
 from simplefin.client import SimpleFINClient
 
+DEFAULT_LOOKBACK_DAYS = 7
+
 
 def epoch_to_datetime(epoch: int) -> dt.datetime:
     return dt.datetime.fromtimestamp(epoch, tz=dt.UTC)
@@ -76,15 +78,23 @@ def accounts(format: str) -> None:
         console.print(table)
 
 
-# TODO: Add date range option
 @cli.command()
 @click.argument("account_id", type=str, required=False)
 @click.option(
     "lookback_days",
     "--lookback-days",
     type=int,
-    default=7,
-    help="Number of days to look back for transactions",
+    help=f"Number of days to look back for transactions [default: {DEFAULT_LOOKBACK_DAYS}]",
+)
+@click.option(
+    "--start-date",
+    type=click.DateTime(formats=["%Y-%m-%d"]),
+    help="First day of transactions to include (YYYY-MM-DD)",
+)
+@click.option(
+    "--end-date",
+    type=click.DateTime(formats=["%Y-%m-%d"]),
+    help="Last day of transactions to include (YYYY-MM-DD)",
 )
 @click.option(
     "--format",
@@ -94,11 +104,29 @@ def accounts(format: str) -> None:
 )
 @click.option("--pending", is_flag=True, help="Include pending transactions")
 def transactions(
-    account_id: str | None, format: str, lookback_days: int, pending: bool
+    account_id: str | None,
+    format: str,
+    lookback_days: int | None,
+    start_date: dt.datetime | None,
+    end_date: dt.datetime | None,
+    pending: bool,
 ) -> None:
+    if start_date is not None and lookback_days is not None:
+        raise click.UsageError("Use --start-date or --lookback-days, not both")
+    if start_date is not None:
+        start = start_date.date()
+    else:
+        days = DEFAULT_LOOKBACK_DAYS if lookback_days is None else lookback_days
+        today = dt.datetime.now(dt.UTC).date()
+        start = today - dt.timedelta(days=days)
+    end = end_date.date() if end_date is not None else None
+    if end is not None and end < start:
+        raise click.UsageError("--end-date must not be before the start date")
+
     c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
-    start_dt = dt.date.today() - dt.timedelta(days=lookback_days)
-    resp = c.get_transactions(account_id, start_dt, pending=pending)
+    resp = c.get_transactions(
+        account_id, start_date=start, end_date=end, pending=pending
+    )
 
     console = Console()
 

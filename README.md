@@ -122,10 +122,16 @@ cog.out(
 
 #### Get transactions
 
-`simplefin transactions [ACCOUNT_ID] [--format FORMAT] [--lookback-days INTEGER] [--pending]`
+`simplefin transactions [ACCOUNT_ID] [--format FORMAT] [--lookback-days INTEGER | --start-date YYYY-MM-DD] [--end-date YYYY-MM-DD] [--pending]`
 
 Pass an account ID for one account, or omit it to get transactions for all
 accounts in one request.
+
+By default, transactions from the last 7 days are returned. Use
+`--lookback-days` to change that, or `--start-date` and `--end-date` for a
+specific range. Both dates are included. Dates are in UTC, like the dates in
+the output. SimpleFIN Bridge limits each request to 90 days and caps longer
+ranges.
 
 <!-- [[[cog
 import cog

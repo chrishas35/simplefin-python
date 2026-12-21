@@ -25,8 +25,8 @@ def load_fixture(name: str) -> dict:
 
 
 def transactions_url(account_id: str, lookback_days: int) -> str:
-    start_date = dt.date.today() - dt.timedelta(days=lookback_days)
-    start = int(dt.datetime.combine(start_date, dt.time.min).timestamp())
+    start_date = dt.datetime.now(dt.UTC).date() - dt.timedelta(days=lookback_days)
+    start = int(dt.datetime.combine(start_date, dt.time.min, tzinfo=dt.UTC).timestamp())
     return f"{ACCESS_URL}/accounts?account={account_id}&start-date={start}"
 
 
@@ -149,8 +149,8 @@ def test_transactions_pending(
 def test_transactions_for_all_accounts(
     runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock, format: str
 ):
-    start_date = dt.date.today() - dt.timedelta(days=7)
-    start = int(dt.datetime.combine(start_date, dt.time.min).timestamp())
+    start_date = dt.datetime.now(dt.UTC).date() - dt.timedelta(days=7)
+    start = int(dt.datetime.combine(start_date, dt.time.min, tzinfo=dt.UTC).timestamp())
     response = {
         "errors": [],
         "accounts": [
@@ -186,8 +186,8 @@ def test_transactions_for_all_accounts(
 def test_transactions_skips_accounts_without_transactions(
     runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
 ):
-    start_date = dt.date.today() - dt.timedelta(days=7)
-    start = int(dt.datetime.combine(start_date, dt.time.min).timestamp())
+    start_date = dt.datetime.now(dt.UTC).date() - dt.timedelta(days=7)
+    start = int(dt.datetime.combine(start_date, dt.time.min, tzinfo=dt.UTC).timestamp())
     response = {
         "errors": [],
         "accounts": [
@@ -261,6 +261,75 @@ def test_transactions_title_does_not_wrap(
     assert result.exit_code == 0
     assert "Transactions for A Long Account Name For Wrapping" in result.stdout
     assert f"Account ID: {account_id}" in result.stdout
+
+
+def test_transactions_date_range(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
+    start = 1735689600  # 2025-01-01T00:00:00Z
+    end = 1736553600  # 2025-01-11T00:00:00Z, the day after --end-date
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{ACCESS_URL}/accounts?account=Demo%20Savings&start-date={start}&end-date={end}",
+        json={"errors": [], "accounts": []},
+    )
+
+    result = runner.invoke(
+        cli,
+        [
+            "transactions",
+            "Demo Savings",
+            "--start-date",
+            "2025-01-01",
+            "--end-date",
+            "2025-01-10",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "No transactions found" in result.output
+
+
+def test_transactions_end_date_uses_default_lookback(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
+):
+    end_date = dt.datetime.now(dt.UTC).date()
+    end = int(
+        dt.datetime.combine(
+            end_date + dt.timedelta(days=1), dt.time.min, tzinfo=dt.UTC
+        ).timestamp()
+    )
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{transactions_url('Demo Savings', 7)}&end-date={end}",
+        json={"errors": [], "accounts": []},
+    )
+
+    result = runner.invoke(
+        cli, ["transactions", "Demo Savings", "--end-date", end_date.isoformat()]
+    )
+
+    assert result.exit_code == 0
+
+
+@pytest.mark.parametrize(
+    "args, message",
+    [
+        (
+            ["--start-date", "2025-01-01", "--lookback-days", "7"],
+            "Use --start-date or --lookback-days, not both",
+        ),
+        (
+            ["--start-date", "2025-01-10", "--end-date", "2025-01-09"],
+            "--end-date must not be before the start date",
+        ),
+    ],
+)
+def test_transactions_rejects_invalid_dates(
+    runner: CliRunner, args: list[str], message: str
+):
+    result = runner.invoke(cli, ["transactions", *args])
+
+    assert result.exit_code == 2
+    assert message in result.output
 
 
 def test_transactions_none_found(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
