@@ -1,11 +1,18 @@
 name: Test
 
 on:
-  push:
-    branches-ignore: [main]
+  # Pushes to main are tested by publish.yaml, which calls this workflow
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      publish:
+        description: The built packages will be published (see build.yaml)
+        type: boolean
+        default: false
+
+env:
+  UV_LOCKED: "1" # fail if uv.lock is out of date with pyproject.toml
 
 permissions: {}
 
@@ -17,27 +24,51 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  build-package:
+    uses: $/.github/workflows/build.yaml
+    permissions:
+      contents: read # check out the repository and read releases
+      pull-requests: read # Release Drafter dry run reads merged PR labels
+    with:
+      publish: ${{ inputs.publish == true }} # absent outside workflow_call
+
   test:
     name: Run Tests (${{ matrix.python-version }})
     runs-on: ubuntu-26.04
+    needs: build-package
     permissions:
-      contents: read
+      contents: read # check out the repository
     # Pre-release Pythons are allowed to fail without failing the workflow
-    continue-on-error: ${{ matrix.experimental }}
+    continue-on-error: ${{ matrix.experimental == true }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.13", "3.14", "3.15"]
-        experimental: [false]
+        python-version: ${{ fromJson(needs.build-package.outputs.python-versions) }}
         include:
           # Next Python release; resolves to the latest pre-release until it ships
           - python-version: "3.16"
             experimental: true
 
     steps:
+      # The checkout supplies uv.lock and tool config; the code under test
+      # comes from the built packages
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+
+      - name: Download built packages
+        uses: actions/download-artifact@v8.0.2
+        with:
+          name: ${{ needs.build-package.outputs.artifact-name }}
+          path: dist
+
+      - name: Replace the source tree with the sdist
+        # Tests come from the sdist, and src/ is removed so they can only
+        # import the installed wheel
+        run: |
+          rm -rf src tests
+          tar xf dist/*.tar.gz --strip-components=1
+          rm -rf src
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
@@ -51,17 +82,71 @@ jobs:
         # instead of an older system Python on the runner
         run: uv python install
 
-      - name: Install the project
-        run: uv sync --locked --all-extras --dev
+      - name: Install dependencies and the wheel
+        run: |
+          uv sync --no-install-project
+          uv pip install --no-deps dist/*.whl
 
       - name: Run tests
-        run: uv run pytest
+        env:
+          COVERAGE_FILE: .coverage.${{ matrix.python-version }}
+        # The coverage job enforces the floor on the combined data
+        run: uv run --no-sync pytest --cov-fail-under=0
+
+      - name: Upload coverage data
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: coverage-data-${{ matrix.python-version }}
+          path: .coverage.*
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+  coverage:
+    name: Ensure 100% Coverage
+    runs-on: ubuntu-26.04
+    needs: test
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read # check out the repository
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Download coverage data
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: coverage-data-*
+          merge-multiple: true
+
+      - name: Combine coverage and check the floor
+        # The reports would otherwise also exit nonzero under the floor and
+        # stop the step before the summary is written; only the last enforces
+        run: |
+          uv run coverage combine
+          uv run coverage html --skip-covered --skip-empty --fail-under=0
+          uv run coverage report --format=markdown --fail-under=0 >> "$GITHUB_STEP_SUMMARY"
+          uv run coverage report
+
+      - name: Upload HTML report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: html-report
+          path: htmlcov
 
   lint:
     name: Lint
     runs-on: ubuntu-26.04
     permissions:
-      contents: read
+      contents: read # check out the repository
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -75,7 +160,7 @@ jobs:
           cache-dependency-glob: "uv.lock"
 
       - name: Install the project
-        run: uv sync --locked --dev
+        run: uv sync --dev
 
       - name: Check formatting
         run: uv run ruff format --check
@@ -89,7 +174,7 @@ jobs:
     name: Type Check
     runs-on: ubuntu-26.04
     permissions:
-      contents: read
+      contents: read # check out the repository
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -103,7 +188,47 @@ jobs:
           cache-dependency-glob: "uv.lock"
 
       - name: Install the project
-        run: uv sync --locked --dev
+        run: uv sync --dev
 
       - name: Type check
         run: uv run ty check --output-format=github
+
+  install-dev:
+    name: Verify Dev Environment
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read # check out the repository
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install the project
+        run: uv sync
+
+      - name: Import the package and run the CLI
+        run: |
+          uv run --no-sync python -Ic "import simplefin"
+          uv run --no-sync simplefin --help
+
+  # The single check for branch protection, so it doesn't need updating when
+  # jobs or Python versions change
+  required-checks-pass:
+    name: Required Checks Pass
+    if: ${{ always() }}
+    needs: [test, coverage, lint, typecheck, install-dev]
+    runs-on: ubuntu-26.04
+    permissions: {}
+
+    steps:
+      - name: Decide whether the needed jobs succeeded or failed
+        uses: re-actors/alls-green@v1.3.0
+        with:
+          jobs: ${{ toJSON(needs) }}

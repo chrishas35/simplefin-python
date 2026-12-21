@@ -73,9 +73,13 @@ addopts = ["--cov", "--cov-report=term-missing"]
 source_pkgs = ["simplefin"]
 branch = true
 
+# CI measures the installed wheel; map it back to src/ so runs combine
+[tool.coverage.paths]
+source = ["src", "**/site-packages"]
+
 [tool.coverage.report]
-# Floor a little below current coverage (100%), to catch regressions
-fail_under = 95
+# CI enforces this on coverage combined across all tested Python versions
+fail_under = 100
 # Script entry point, only run when the module is executed directly
 exclude_also = ['if __name__ == "__main__":']
 
