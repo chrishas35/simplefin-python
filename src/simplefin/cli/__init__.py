@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 # from datetime import date
 import click
 import keyring
-from keyring.errors import KeyringError, PasswordDeleteError
+from keyring.errors import PasswordDeleteError
 from rich.cells import cell_len
 from rich.console import Console
 from rich.table import Table
@@ -58,7 +58,8 @@ def load_access_url() -> str | None:
         return access_url
     try:
         return keyring.get_password(KEYRING_SERVICE, KEYRING_USERNAME)
-    except KeyringError as e:
+    # Backends such as Secret Service can raise errors keyring doesn't wrap
+    except Exception as e:  # noqa: BLE001
         click.echo(f"Could not read the access URL from the keychain: {e}", err=True)
         return None
 
@@ -78,7 +79,8 @@ def setup(print_url: bool) -> None:
     if not print_url:
         try:
             keyring.set_password(KEYRING_SERVICE, KEYRING_USERNAME, access_url)
-        except KeyringError as e:
+        # The token is already claimed, so fall back to printing on any error
+        except Exception as e:  # noqa: BLE001
             console.print(f"\nCould not store the access URL in the keychain: {e}")
         else:
             console.print("\nAccess URL stored in the keychain.")
@@ -92,17 +94,28 @@ def setup(print_url: bool) -> None:
     )
 
 
+def access_url_stored() -> bool:
+    """Return whether the keychain may hold an access URL."""
+    try:
+        return keyring.get_password(KEYRING_SERVICE, KEYRING_USERNAME) is not None
+    except Exception:  # noqa: BLE001
+        # The entry can't be ruled out if the keychain can't be read
+        return True
+
+
 @cli.command()
 def logout() -> None:
     """Remove the access URL from the keychain."""
     try:
         keyring.delete_password(KEYRING_SERVICE, KEYRING_USERNAME)
-    except PasswordDeleteError:
+    except Exception as e:  # noqa: BLE001
+        # macOS raises PasswordDeleteError when deletion is refused, not only
+        # when nothing is stored, so check that the entry is really missing
+        if not isinstance(e, PasswordDeleteError) or access_url_stored():
+            raise click.ClickException(
+                f"Could not remove the access URL from the keychain: {e}"
+            ) from None
         click.echo("No access URL is stored in the keychain.")
-    except KeyringError as e:
-        raise click.ClickException(
-            f"Could not remove the access URL from the keychain: {e}"
-        ) from None
     else:
         click.echo("Access URL removed from the keychain.")
     if os.getenv(ACCESS_URL_ENV_VAR):

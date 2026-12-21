@@ -38,17 +38,39 @@ class MemoryKeyring(KeyringBackend):
             raise PasswordDeleteError("not found") from None
 
 
+class LockedError(Exception):
+    """Like secretstorage's LockedException, which keyring doesn't wrap."""
+
+
 class FailingKeyring(KeyringBackend):
-    """Behaves like a system with no keychain, such as headless Linux."""
+    """Raises error from every call, like a missing or locked keychain."""
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__()
+        self.error = error
 
     def get_password(self, service: str, username: str) -> str | None:
-        raise NoKeyringError("no backend")
+        raise self.error
 
     def set_password(self, service: str, username: str, password: str) -> None:
-        raise NoKeyringError("no backend")
+        raise self.error
 
     def delete_password(self, service: str, username: str) -> None:
-        raise NoKeyringError("no backend")
+        raise self.error
+
+
+class DenyingKeyring(MemoryKeyring):
+    """Refuses deletion with PasswordDeleteError, as macOS does."""
+
+    def delete_password(self, service: str, username: str) -> None:
+        raise PasswordDeleteError("denied")
+
+
+class LockedDenyingKeyring(DenyingKeyring):
+    """Refuses deletion and can't be read either."""
+
+    def get_password(self, service: str, username: str) -> str | None:
+        raise LockedError("locked")
 
 
 @pytest.fixture(autouse=True)
@@ -61,10 +83,13 @@ def memory_keyring() -> Iterator[MemoryKeyring]:
     keyring.set_keyring(previous)
 
 
-@pytest.fixture
-def failing_keyring() -> None:
+@pytest.fixture(
+    params=[NoKeyringError("no backend"), LockedError("locked")],
+    ids=["no-keyring", "locked"],
+)
+def failing_keyring(request: pytest.FixtureRequest) -> None:
     # memory_keyring restores the original backend afterwards
-    keyring.set_keyring(FailingKeyring())
+    keyring.set_keyring(FailingKeyring(request.param))
 
 
 @pytest.fixture
@@ -168,6 +193,44 @@ def test_logout_notes_env_var(runner: CliRunner):
 
 @pytest.mark.usefixtures("failing_keyring")
 def test_logout_when_keychain_unavailable(runner: CliRunner):
+    result = runner.invoke(cli, ["logout"])
+
+    assert result.exit_code == 1
+    assert "Could not remove the access URL from the keychain" in result.output
+
+
+def test_logout_when_deletion_refused(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.delenv("SIMPLEFIN_ACCESS_URL")
+    backend = DenyingKeyring()
+    backend.passwords[(KEYRING_SERVICE, KEYRING_USERNAME)] = ACCESS_URL
+    keyring.set_keyring(backend)
+
+    result = runner.invoke(cli, ["logout"])
+
+    assert result.exit_code == 1
+    assert "Could not remove the access URL from the keychain" in result.output
+
+
+def test_logout_when_deletion_refused_and_nothing_stored(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.delenv("SIMPLEFIN_ACCESS_URL")
+    keyring.set_keyring(DenyingKeyring())
+
+    result = runner.invoke(cli, ["logout"])
+
+    assert result.exit_code == 0
+    assert result.output == "No access URL is stored in the keychain.\n"
+
+
+def test_logout_when_deletion_refused_and_keychain_unreadable(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.delenv("SIMPLEFIN_ACCESS_URL")
+    keyring.set_keyring(LockedDenyingKeyring())
+
     result = runner.invoke(cli, ["logout"])
 
     assert result.exit_code == 1
