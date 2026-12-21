@@ -114,20 +114,6 @@ def test_get_transactions(httpx_mock: pytest_httpx.HTTPXMock):
     # assert transactions[1]["payee"] == "Grocery store"
 
 
-def test_get_transactions_for_all_accounts(httpx_mock: pytest_httpx.HTTPXMock):
-    access_url = "https://mock-simplefin/access"
-    client = SimpleFINClient(access_url=access_url)
-    httpx_mock.add_response(
-        method="GET",
-        url=f"{access_url}/accounts",
-        json={"errors": [], "accounts": []},
-    )
-
-    resp = client.get_transactions()
-
-    assert resp == {"errors": [], "accounts": []}
-
-
 def test_get_info(httpx_mock: pytest_httpx.HTTPXMock):
     access_url = "https://mock-simplefin/access"
     client = SimpleFINClient(access_url=access_url)

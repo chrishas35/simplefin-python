@@ -107,18 +107,14 @@ class SimpleFINClient:
 
     @ensure_client_initialized
     def get_transactions(
-        self,
-        account_id: str | None = None,
-        start_date: dt.date | None = None,
-        pending: bool = False,
+        self, account_id: str | None, start_date: dt.date, pending: bool = False
     ):
         """Retrieve transactions for one account, or all accounts if the ID is None."""
+        start_dt = dt.datetime.combine(start_date, dt.datetime.min.time())
         params: dict[str, str | int] = {}
         if account_id is not None:
             params["account"] = account_id
-        if start_date is not None:
-            start_dt = dt.datetime.combine(start_date, dt.datetime.min.time())
-            params["start-date"] = int(start_dt.timestamp())
+        params["start-date"] = int(start_dt.timestamp())
         if pending:
             params["pending"] = 1
         response = self.client.get("/accounts", params=params)
