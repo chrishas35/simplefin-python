@@ -1,0 +1,40 @@
+# actions/labeler config https://github.com/actions/labeler#usage, run by
+# autolabeler.yaml. Labels PRs from the files they change, so PRs from forks
+# are labeled whatever their branch is called; our own branch prefixes add to
+# that. Labels are only added, so a manual label is never removed.
+#
+# File rules use any-glob-to-all-files: the label applies only when every
+# changed file matches. A PR that touches src/ gets no file-based label, so
+# Check PR fails it until a maintainer picks enhancement or bug.
+#
+# Entries under a label are ANDed; options inside `any` are ORed.
+
+# Renovate labels its own PRs too
+dependencies:
+  - head-branch: ['^(deps|renovate)/']
+
+enhancement:
+  - head-branch: ['^feat(ure)?/']
+
+bug:
+  - head-branch: ['^(bug)?fix/']
+
+documentation:
+  - any:
+      - head-branch: ['^docs?/']
+      - changed-files:
+          - any-glob-to-all-files: ['**/*.md']
+
+build:
+  - any:
+      - head-branch: ['^(build|ci|test)/']
+      - changed-files:
+          - any-glob-to-all-files:
+              - '.github/**'
+              - 'tests/**'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - 'renovate.json'
+              - '.python-version'
+  # Keeps build off dependency updates, which often only touch workflows
+  - head-branch: ['^(?!(deps|renovate)/)']
