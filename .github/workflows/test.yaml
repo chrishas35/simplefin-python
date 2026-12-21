@@ -211,10 +211,15 @@ jobs:
         run: uv run ty check --output-format=github
 
   install-dev:
-    name: Verify Dev Environment
-    runs-on: ubuntu-26.04
+    name: Verify Dev Environment (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: read # check out the repository
+    strategy:
+      fail-fast: false
+      matrix:
+        # Contributors set up the project on all three
+        os: [ubuntu-26.04, windows-2025, macos-26]
 
     steps:
       - uses: actions/checkout@v7.0.1
