@@ -68,6 +68,8 @@ minversion = "9.0"
 strict = true
 testpaths = ["tests"]
 addopts = ["--cov", "--cov-report=term-missing"]
+# Fail on any warning; ignore specific ones here when they can't be fixed
+filterwarnings = ["error"]
 
 [tool.coverage.run]
 source_pkgs = ["simplefin"]
