@@ -1,6 +1,8 @@
+import csv
 import datetime as dt
 import json
 import os
+import sys
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # from datetime import date
@@ -61,7 +63,7 @@ def setup() -> None:
 @cli.command()
 @click.option(
     "--format",
-    type=click.Choice(["json", "table"], case_sensitive=False),
+    type=click.Choice(["json", "table", "csv"], case_sensitive=False),
     default="table",
     help="Specify output format",
 )
@@ -69,7 +71,20 @@ def accounts(format: str) -> None:
     c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
     accounts = c.get_accounts()
 
-    if format == "json":
+    if format == "csv":
+        writer = csv.writer(sys.stdout, lineterminator="\n")
+        writer.writerow(["account_id", "institution", "name", "currency", "balance"])
+        for account in accounts:
+            writer.writerow(
+                [
+                    account["id"],
+                    account["org"]["name"],
+                    account["name"],
+                    account["currency"],
+                    account["balance"],
+                ]
+            )
+    elif format == "json":
         click.echo(json.dumps(accounts, indent=4, cls=DateTimeEncoder))
     else:
         table = Table(title="SimpleFIN Accounts")
@@ -113,7 +128,7 @@ def accounts(format: str) -> None:
 )
 @click.option(
     "--format",
-    type=click.Choice(["json", "table"], case_sensitive=False),
+    type=click.Choice(["json", "table", "csv"], case_sensitive=False),
     default="table",
     help="Specify output format",
 )
@@ -152,7 +167,35 @@ def transactions(
         account_id, start_date=start, end_date=end, pending=pending, tz=tz
     )
 
-    if format == "json":
+    if format == "csv":
+        writer = csv.writer(sys.stdout, lineterminator="\n")
+        writer.writerow(
+            [
+                "account_id",
+                "transaction_id",
+                "posted",
+                "payee",
+                "description",
+                "amount",
+                "currency",
+            ]
+        )
+        for account in resp["accounts"]:
+            for txn in account.get("transactions", []):
+                writer.writerow(
+                    [
+                        account["id"],
+                        txn["id"],
+                        epoch_to_date(txn["posted"], tz).isoformat()
+                        if txn["posted"]
+                        else "",
+                        txn.get("payee"),
+                        txn.get("description"),
+                        txn["amount"],
+                        account["currency"],
+                    ]
+                )
+    elif format == "json":
         click.echo(json.dumps(resp, indent=4))
     else:
         console = Console()
