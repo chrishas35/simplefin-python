@@ -85,8 +85,7 @@ def accounts(format: str) -> None:
                 ]
             )
     elif format == "json":
-        console = Console()
-        console.print(json.dumps(accounts, indent=4, cls=DateTimeEncoder))
+        click.echo(json.dumps(accounts, indent=4, cls=DateTimeEncoder))
     else:
         table = Table(title="SimpleFIN Accounts")
         table.add_column("Institution")
@@ -168,8 +167,6 @@ def transactions(
         account_id, start_date=start, end_date=end, pending=pending, tz=tz
     )
 
-    console = Console()
-
     if format == "csv":
         writer = csv.writer(sys.stdout, lineterminator="\n")
         writer.writerow(
@@ -199,8 +196,9 @@ def transactions(
                     ]
                 )
     elif format == "json":
-        console.print(json.dumps(resp, indent=4))
+        click.echo(json.dumps(resp, indent=4))
     else:
+        console = Console()
         # Transactions are optional on an account, and empty accounts get no table
         accounts = [a for a in resp["accounts"] if a.get("transactions")]
         if not accounts:
@@ -231,7 +229,9 @@ def transactions(
                         "%d %b %Y"
                     )
                 )
-                table.add_row(date, txn["payee"], str(txn["amount"]))
+                table.add_row(
+                    date, txn.get("payee") or txn["description"], str(txn["amount"])
+                )
 
             console.print(table)
 

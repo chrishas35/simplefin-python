@@ -64,6 +64,7 @@ def test_accounts_table(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
 
 def test_accounts_json(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     accounts_response = load_fixture("accounts")
+    accounts_response["accounts"][0]["name"] = "[red]" + "x" * 240
     httpx_mock.add_response(
         method="GET",
         url=f"{ACCESS_URL}/accounts?balances-only=1&version=1",
@@ -96,6 +97,9 @@ def test_transactions_table(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMoc
 
 def test_transactions_json(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     transactions_response = load_fixture("transactions")
+    transactions_response["accounts"][0]["transactions"][0]["memo"] = (
+        "[red]" + "x" * 240
+    )
     httpx_mock.add_response(
         method="GET",
         url=transactions_url("Demo Savings", 30),
@@ -549,3 +553,19 @@ def test_transactions_csv_empty(runner: CliRunner, httpx_mock: pytest_httpx.HTTP
     assert result.output.splitlines() == [
         "account_id,transaction_id,posted,payee,description,amount,currency"
     ]
+
+
+def test_transactions_without_payee(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
+):
+    response = load_fixture("transactions")
+    transaction = response["accounts"][0]["transactions"][0]
+    del transaction["payee"]
+    httpx_mock.add_response(
+        method="GET", url=transactions_url("Demo Savings", 7), json=response
+    )
+
+    result = runner.invoke(cli, ["transactions", "Demo Savings"])
+
+    assert result.exit_code == 0
+    assert transaction["description"] in result.output
