@@ -37,6 +37,8 @@ def test_get_access_url_uses_provided_client(httpx_mock: pytest_httpx.HTTPXMock)
 
     with httpx.Client(timeout=2.5) as http_client:
         result = SimpleFINClient.get_access_url(setup_token, http_client=http_client)
+        # The caller owns the client, so it stays open
+        assert not http_client.is_closed
 
     assert result == access_url
     request = httpx_mock.get_request()
