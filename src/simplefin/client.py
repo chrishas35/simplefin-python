@@ -48,15 +48,15 @@ class SimpleFINClient:
             # can't leak into exception messages, tracebacks, or logs
             url = httpx.URL(access_url or "")
             auth = httpx.BasicAuth(url.username, url.password) if url.username else None
-            http_client = httpx.Client(
+            self.client = httpx.Client(
                 base_url=url.copy_with(userinfo=b""),
                 auth=auth,
                 timeout=DEFAULT_TIMEOUT,
             )
             self._owns_client = True
         else:
+            self.client = http_client
             self._owns_client = False
-        self.client = http_client
 
     def close(self) -> None:
         """Close the HTTP client if this instance created it."""
