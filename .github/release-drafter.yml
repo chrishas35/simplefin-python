@@ -100,7 +100,6 @@ autolabeler:
     branch: ['/^(build|ci|test)\//']
     files:
       - '.github/'
-      - 'tests/'
       - 'pyproject.toml'
       - 'renovate.json'
       - '.python-version'
