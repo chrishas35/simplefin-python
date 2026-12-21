@@ -51,17 +51,21 @@ def cli():
     pass
 
 
-def load_access_url() -> str | None:
+def load_access_url() -> str:
     """Return the access URL from the environment, or else from the keychain."""
     access_url = os.getenv(ACCESS_URL_ENV_VAR)
     if access_url:
         return access_url
     try:
-        return keyring.get_password(KEYRING_SERVICE, KEYRING_USERNAME)
+        access_url = keyring.get_password(KEYRING_SERVICE, KEYRING_USERNAME)
     # Backends such as Secret Service can raise errors keyring doesn't wrap
     except Exception as e:  # noqa: BLE001
         click.echo(f"Could not read the access URL from the keychain: {e}", err=True)
-        return None
+    if not access_url:
+        raise click.ClickException(
+            f"No access URL found. Run `simplefin setup`, or set {ACCESS_URL_ENV_VAR}."
+        )
+    return access_url
 
 
 @cli.command()

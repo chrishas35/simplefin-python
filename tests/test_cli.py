@@ -14,7 +14,6 @@ from keyring.backend import KeyringBackend
 from keyring.errors import NoKeyringError, PasswordDeleteError
 
 from simplefin.cli import KEYRING_SERVICE, KEYRING_USERNAME, DateTimeEncoder, cli
-from simplefin.client import ClientNotInitializedError
 
 ACCESS_URL = "https://mock-simplefin/access"
 CENTRAL = ZoneInfo("America/Chicago")
@@ -280,9 +279,24 @@ def test_access_url_when_keychain_unavailable(
 
     result = runner.invoke(cli, ["info"])
 
+    assert result.exit_code == 1
     assert "Could not read the access URL from the keychain" in result.stderr
-    # Without an access URL, the client still fails as before
-    assert isinstance(result.exception, ClientNotInitializedError)
+    assert "No access URL found" in result.stderr
+
+
+@pytest.mark.parametrize("command", ["accounts", "transactions", "info"])
+def test_access_url_missing(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch, command: str
+):
+    monkeypatch.delenv("SIMPLEFIN_ACCESS_URL")
+
+    result = runner.invoke(cli, [command])
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        "Error: No access URL found. "
+        "Run `simplefin setup`, or set SIMPLEFIN_ACCESS_URL.\n"
+    )
 
 
 def test_accounts_table(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
