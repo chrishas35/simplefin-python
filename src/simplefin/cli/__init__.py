@@ -184,12 +184,12 @@ def transactions(
             ]
         )
         for account in resp["accounts"]:
-            for txn in account["transactions"]:
+            for txn in account.get("transactions", []):
                 writer.writerow(
                     [
                         account["id"],
                         txn["id"],
-                        epoch_to_datetime(txn["posted"]).date().isoformat()
+                        epoch_to_date(txn["posted"], tz).isoformat()
                         if txn["posted"]
                         else "",
                         txn.get("payee"),

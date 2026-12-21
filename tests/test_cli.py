@@ -507,7 +507,9 @@ def test_datetime_encoder_rejects_unknown_types():
 def test_accounts_csv(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     data = load_fixture("accounts")
     data["accounts"][0]["name"] = 'Savings, "joint"'
-    httpx_mock.add_response(url=f"{ACCESS_URL}/accounts?balances-only=1", json=data)
+    httpx_mock.add_response(
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1", json=data
+    )
     result = runner.invoke(cli, ["accounts", "--format", "csv"])
     assert result.exit_code == 0
     rows = list(csv.DictReader(io.StringIO(result.output)))
