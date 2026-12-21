@@ -102,6 +102,15 @@ cog.out(
 ```
 <!-- [[[end]]] -->
 
+#### Get investment holdings
+
+`simplefin holdings [ACCOUNT_ID] [--format json|table]`
+
+Omit `ACCOUNT_ID` to show holdings from every returned account. With
+`--format json`, the output maps account IDs to their holdings as supplied by
+the bridge, with an empty list for accounts that report no holdings.
+The Python API exposes the same mapping via `get_holdings(account_id=None)`.
+
 #### Get transactions for an account
 
 `simplefin transactions ACCOUNT_ID [--format FORMAT] [--lookback-days INTEGER]`

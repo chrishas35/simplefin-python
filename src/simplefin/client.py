@@ -85,6 +85,20 @@ class SimpleFINClient:
         return resp
 
     @ensure_client_initialized
+    def get_holdings(self, account_id: str | None = None):
+        """Return account IDs and the holdings reported for each account."""
+        accounts = (
+            self.get_accounts()
+            if account_id is None
+            else [self.get_account(account_id)]
+        )
+        return {
+            account["id"]: account.get("holdings") or []
+            for account in accounts
+            if account is not None
+        }
+
+    @ensure_client_initialized
     def get_info(self):
         response = self.client.get("/info")
         response.raise_for_status()

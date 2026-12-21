@@ -128,6 +128,47 @@ def test_info(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     assert "1.0" in result.output
 
 
+@pytest.mark.parametrize("format", ["table", "json"])
+def test_holdings(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock, format: str):
+    position = {
+        "symbol": "EXAMPLE",
+        "description": "[Example fund]",
+        "currency": "USD",
+        "shares": "1.125",
+        "market_value": "24.10",
+    }
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{ACCESS_URL}/accounts?balances-only=1",
+        json={
+            "accounts": [{"id": "Investing", "holdings": [position]}, {"id": "Cash"}]
+        },
+    )
+    result = runner.invoke(cli, ["holdings", "--format", format])
+    assert result.exit_code == 0
+    if format == "json":
+        assert json.loads(result.stdout) == {"Investing": [position], "Cash": []}
+    else:
+        assert "EXAMPLE" in result.stdout
+        assert "[Example fund]" in result.stdout
+        assert "USD" in result.stdout
+        assert "1.125" in result.stdout
+        assert "24.10" in result.stdout
+
+
+def test_holdings_unknown_account(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
+):
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{ACCESS_URL}/accounts?account=Missing&balances-only=1",
+        json={"accounts": []},
+    )
+    result = runner.invoke(cli, ["holdings", "Missing"])
+    assert result.exit_code == 0
+    assert "No holdings found" in result.stdout
+
+
 def test_datetime_encoder():
     value = dt.datetime(2025, 1, 10, 8, 0, tzinfo=dt.UTC)
 
