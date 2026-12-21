@@ -56,10 +56,13 @@ category-template: "### $TITLE"
 change-template: '* $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS'
 change-title-escapes: '\<*_&#@'
 
-# The agent app opens most PRs on Chris's behalf, so credit him instead
+# The agent app opens most PRs on Chris's behalf, so credit him instead, then
+# drop any later @chrishas35 on the same line so he's listed once
 replacers:
   - search: '/\[@chrishas35-agent\[bot\]\]\([^)]*\)/g'
     replace: '@chrishas35'
+  - search: '/(?<=@chrishas35(?![\w-])[^\n]*), @chrishas35(?![\w-])/g'
+    replace: ''
 
 template: |
   ## What's Changed
