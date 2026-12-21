@@ -102,16 +102,76 @@ def test_get_transactions(httpx_mock: pytest_httpx.HTTPXMock):
 
     httpx_mock.add_response(
         method="GET",
-        url=f"{access_url}/accounts?account={account_id}&start-date={int(dt.datetime.combine(start_date, dt.time.min).timestamp())}",
+        url=f"{access_url}/accounts?account={account_id}&start-date=1736380800",
         json=transactions_response,
     )
 
-    resp = client.get_transactions(account_id, start_date)
+    resp = client.get_transactions(account_id, start_date=start_date)
     assert len(resp["accounts"]) == 1
     assert len(resp["accounts"][0]["transactions"]) == 4
     assert type(resp["accounts"][0]["transactions"][0]["posted"]) is int
     # assert transactions[0]["payee"] == "John's Fishin Shack"
     # assert transactions[1]["payee"] == "Grocery store"
+
+
+def test_get_transactions_for_all_accounts(httpx_mock: pytest_httpx.HTTPXMock):
+    access_url = "https://mock-simplefin/access"
+    client = SimpleFINClient(access_url=access_url)
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{access_url}/accounts",
+        json={"errors": [], "accounts": []},
+    )
+
+    resp = client.get_transactions()
+
+    assert resp == {"errors": [], "accounts": []}
+
+
+def test_get_transactions_date_range(httpx_mock: pytest_httpx.HTTPXMock):
+    access_url = "https://mock-simplefin/access"
+    client = SimpleFINClient(access_url=access_url)
+    start = 1735689600  # 2025-01-01T00:00:00Z
+    # end_date is inclusive, so the request ends at the next midnight
+    end = 1736553600  # 2025-01-11T00:00:00Z
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{access_url}/accounts?start-date={start}&end-date={end}",
+        json={"errors": [], "accounts": []},
+    )
+
+    client.get_transactions(
+        start_date=dt.date(2025, 1, 1), end_date=dt.date(2025, 1, 10)
+    )
+
+
+def test_get_transactions_end_date_only(httpx_mock: pytest_httpx.HTTPXMock):
+    access_url = "https://mock-simplefin/access"
+    client = SimpleFINClient(access_url=access_url)
+    end = 1736553600  # 2025-01-11T00:00:00Z
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{access_url}/accounts?account=Demo%20Savings&end-date={end}",
+        json={"errors": [], "accounts": []},
+    )
+
+    client.get_transactions("Demo Savings", end_date=dt.date(2025, 1, 10))
+
+
+def test_get_transactions_rejects_end_before_start():
+    client = SimpleFINClient(access_url="https://mock-simplefin/access")
+
+    with pytest.raises(ValueError, match="end_date must not be before start_date"):
+        client.get_transactions(
+            start_date=dt.date(2025, 1, 10), end_date=dt.date(2025, 1, 9)
+        )
+
+
+def test_get_transactions_dates_are_keyword_only():
+    client = SimpleFINClient(access_url="https://mock-simplefin/access")
+
+    with pytest.raises(TypeError):
+        client.get_transactions("Demo Savings", dt.date(2025, 1, 9))  # type: ignore[misc]
 
 
 def test_get_info(httpx_mock: pytest_httpx.HTTPXMock):
