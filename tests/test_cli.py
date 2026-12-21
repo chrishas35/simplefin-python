@@ -332,6 +332,45 @@ def test_transactions_rejects_invalid_dates(
     assert message in result.output
 
 
+def test_transactions_show_transacted_date(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
+):
+    httpx_mock.add_response(
+        method="GET",
+        url=transactions_url("Demo Savings", 7),
+        json={
+            "errors": [],
+            "accounts": [
+                {
+                    "id": "Demo Savings",
+                    "name": "SimpleFIN Savings",
+                    "transactions": [
+                        {
+                            "posted": 1765887997,  # 2025-12-16T12:26:37Z
+                            "transacted_at": 1765719480,  # 2025-12-14T13:38:00Z
+                            "payee": "Bakery",
+                            "amount": "-5.00",
+                        },
+                        {
+                            "posted": 1765887998,  # 2025-12-16T12:26:38Z
+                            "payee": "Grocer",
+                            "amount": "-20.00",
+                        },
+                    ],
+                }
+            ],
+        },
+    )
+
+    result = runner.invoke(cli, ["transactions", "Demo Savings"])
+
+    assert result.exit_code == 0
+    bakery = next(line for line in result.stdout.splitlines() if "Bakery" in line)
+    grocer = next(line for line in result.stdout.splitlines() if "Grocer" in line)
+    assert "14 Dec 2025" in bakery
+    assert "16 Dec 2025" in grocer
+
+
 def test_transactions_none_found(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     httpx_mock.add_response(
         method="GET",

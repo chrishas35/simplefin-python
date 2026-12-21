@@ -154,10 +154,14 @@ def transactions(
 
             for txn in account["transactions"]:
                 posted = txn["posted"]
+                # SimpleFIN Bridge filters date ranges on transacted_at, which
+                # is also the date a bank statement shows, so prefer it
                 date = (
                     "Pending"
                     if txn.get("pending") is True or posted == 0
-                    else epoch_to_datetime(posted).strftime("%d %b %Y")
+                    else epoch_to_datetime(txn.get("transacted_at") or posted).strftime(
+                        "%d %b %Y"
+                    )
                 )
                 table.add_row(date, txn["payee"], str(txn["amount"]))
 
