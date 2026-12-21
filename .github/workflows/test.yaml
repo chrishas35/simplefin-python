@@ -7,7 +7,6 @@ on:
   workflow_call:
 
 env:
-  FORCE_COLOR: "1" # colored tool output in the logs
   UV_LOCKED: "1" # fail if uv.lock is out of date with pyproject.toml
 
 permissions: {}
