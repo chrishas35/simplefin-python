@@ -122,7 +122,7 @@ cog.out(
 
 #### Get transactions for an account
 
-`simplefin transactions ACCOUNT_ID [--format FORMAT] [--lookback-days INTEGER]`
+`simplefin transactions ACCOUNT_ID [--format FORMAT] [--lookback-days INTEGER] [--pending]`
 
 <!-- [[[cog
 import cog
@@ -259,6 +259,45 @@ cog.out(
         }
     ]
 }
+```
+<!-- [[[end]]] -->
+
+##### Pending transactions
+
+Use `--pending` to include pending transactions when the server supports them.
+The table displays `Pending` in place of a posting date for those rows.
+
+<!-- [[[cog
+import cog
+from unittest import mock
+from simplefin import cli
+from simplefin.client import SimpleFINClient
+from click.testing import CliRunner
+runner = CliRunner()
+get_transactions = SimpleFINClient.get_transactions
+def with_pending(self, *args, **kwargs):
+    # The demo bridge has no pending transactions, so mark the latest one pending
+    resp = get_transactions(self, *args, **kwargs)
+    latest = max(resp["accounts"][0]["transactions"], key=lambda txn: txn["posted"])
+    latest.update(posted=0, pending=True)
+    return resp
+with mock.patch.object(SimpleFINClient, "get_transactions", with_pending):
+    result = runner.invoke(cli, ["transactions", "Demo Savings", "--lookback-days", 1, "--pending"])
+cog.out(
+    "```\n❯ simplefin transactions \"Demo Savings\" --pending\n{}```".format(result.output)
+)
+]]] -->
+```
+❯ simplefin transactions "Demo Savings" --pending
+         Transactions for Demo Savings         
+┏━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
+┃ Date        ┃ Payee               ┃ Amount  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
+│ 21 Dec 2026 │ John's Fishin Shack │ -105.50 │
+│ 21 Dec 2026 │ Grocery store       │ -35.50  │
+│ 22 Dec 2026 │ John's Fishin Shack │ -110.00 │
+│ Pending     │ Grocery store       │ -30.00  │
+└─────────────┴─────────────────────┴─────────┘
 ```
 <!-- [[[end]]] -->
 

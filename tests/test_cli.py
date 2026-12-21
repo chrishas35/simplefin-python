@@ -103,6 +103,47 @@ def test_transactions_json(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
     assert json.loads(result.output) == transactions_response
 
 
+@pytest.mark.parametrize("format", ["table", "json"])
+def test_transactions_pending(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock, format: str
+):
+    response = {
+        "errors": [],
+        "accounts": [
+            {
+                "id": "Demo Savings",
+                "transactions": [
+                    {"posted": 0, "payee": "Coffee shop", "amount": "-5.00"},
+                    {
+                        "posted": 1736496000,
+                        "payee": "Book shop",
+                        "amount": "-20.00",
+                        "pending": True,
+                    },
+                ],
+            }
+        ],
+    }
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{transactions_url('Demo Savings', 7)}&pending=1",
+        json=response,
+    )
+
+    result = runner.invoke(
+        cli, ["transactions", "Demo Savings", "--pending", "--format", format]
+    )
+
+    assert result.exit_code == 0
+    if format == "json":
+        assert json.loads(result.stdout) == response
+    else:
+        assert result.stdout.count("Pending") == 2
+        assert "1970" not in result.stdout
+        assert "Coffee shop" in result.stdout
+        assert "Book shop" in result.stdout
+
+
 def test_transactions_none_found(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     httpx_mock.add_response(
         method="GET",
