@@ -188,7 +188,9 @@ def transactions(
                         "%d %b %Y"
                     )
                 )
-                table.add_row(date, txn["payee"], str(txn["amount"]))
+                table.add_row(
+                    date, txn.get("payee") or txn["description"], str(txn["amount"])
+                )
 
             console.print(table)
 

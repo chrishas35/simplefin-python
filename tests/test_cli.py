@@ -500,3 +500,19 @@ def test_datetime_encoder():
 def test_datetime_encoder_rejects_unknown_types():
     with pytest.raises(TypeError):
         json.dumps({"value": object()}, cls=DateTimeEncoder)
+
+
+def test_transactions_without_payee(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
+):
+    response = load_fixture("transactions")
+    transaction = response["accounts"][0]["transactions"][0]
+    del transaction["payee"]
+    httpx_mock.add_response(
+        method="GET", url=transactions_url("Demo Savings", 7), json=response
+    )
+
+    result = runner.invoke(cli, ["transactions", "Demo Savings"])
+
+    assert result.exit_code == 0
+    assert transaction["description"] in result.output
