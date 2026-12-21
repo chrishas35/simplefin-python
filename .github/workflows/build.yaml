@@ -1,0 +1,75 @@
+name: Build
+
+# Builds the packages once per run. test.yaml calls this and tests the
+# artifact; publish.yaml calls test.yaml and publishes that same artifact.
+on:
+  workflow_call:
+    inputs:
+      local-version:
+        description: >-
+          Append the commit SHA as a local version (+g<sha>). PyPI and
+          TestPyPI reject local versions, so builds that get published turn
+          this off.
+        type: boolean
+        default: true
+    outputs:
+      artifact-name:
+        description: Name of the uploaded artifact with the wheel and sdist
+        value: ${{ jobs.build.outputs.artifact-name }}
+      python-versions:
+        description: JSON array of Python versions from the trove classifiers
+        value: ${{ jobs.build.outputs.python-versions }}
+
+permissions: {}
+
+jobs:
+  build:
+    name: Build & Inspect Package
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read # check out the repository and read releases
+      pull-requests: read # Release Drafter dry run reads merged PR labels
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - if: github.repository == 'chrishas35/simplefin-python-test'
+        run: sed -i -e 's/name = "simplefin"/name = "simplefin-test"/g' pyproject.toml
+
+      # Untagged builds are versioned as the next release Release Drafter
+      # resolves from PR labels, so dev builds match the draft. Tag pushes
+      # build the tag's exact version.
+      - name: Resolve next version
+        id: next
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: release-drafter/release-drafter@v8.0.0
+        with:
+          dry-run: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set dev version
+        if: ${{ steps.next.outcome == 'success' }}
+        env:
+          RESOLVED_VERSION: ${{ steps.next.outputs.resolved_version }}
+          LOCAL_VERSION: ${{ inputs.local-version }}
+          # A PR's head commit, not the temporary merge commit CI checks out
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          : "${RESOLVED_VERSION:?Release Drafter did not resolve a version}"
+          distance=$(git describe --tags --long "$COMMIT_SHA" | sed -E 's/^.*-([0-9]+)-g[0-9a-f]+$/\1/')
+          version="${RESOLVED_VERSION}.dev${distance}"
+          if [ "$LOCAL_VERSION" = true ]; then
+            version="${version}+g${COMMIT_SHA::7}"
+          fi
+          echo "SETUPTOOLS_SCM_PRETEND_VERSION=${version}" >> "$GITHUB_ENV"
+
+      - uses: hynek/build-and-inspect-python-package@v3.0.2
+        id: baipp
+
+    outputs:
+      artifact-name: ${{ steps.baipp.outputs.artifact-name }}
+      python-versions: ${{ steps.baipp.outputs.supported_python_classifiers_json_array }}

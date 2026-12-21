@@ -5,6 +5,11 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      local-version:
+        description: Append the commit SHA as a local version (see build.yaml)
+        type: boolean
+        default: true
 
 env:
   UV_LOCKED: "1" # fail if uv.lock is out of date with pyproject.toml
@@ -20,27 +25,13 @@ concurrency:
 
 jobs:
   build-package:
-    name: Build & Inspect Package
-    runs-on: ubuntu-26.04
+    uses: $/.github/workflows/build.yaml
     permissions:
-      contents: read # check out the repository
-
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - uses: hynek/build-and-inspect-python-package@v3.0.2
-        id: baipp
-        with:
-          # publish.yaml builds its own "Packages" artifact in the same run
-          upload-name-suffix: "-test"
-
-    outputs:
-      artifact-name: ${{ steps.baipp.outputs.artifact-name }}
-      # Python versions from the package's trove classifiers
-      python-versions: ${{ steps.baipp.outputs.supported_python_classifiers_json_array }}
+      contents: read # check out the repository and read releases
+      pull-requests: read # Release Drafter dry run reads merged PR labels
+    with:
+      # Absent outside workflow_call, where the build isn't published
+      local-version: ${{ inputs.local-version != false }}
 
   test:
     name: Run Tests (${{ matrix.python-version }})

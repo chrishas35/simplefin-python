@@ -15,51 +15,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Builds the packages and tests them; the jobs below publish that artifact
   test:
     uses: $/.github/workflows/test.yaml
     permissions:
-      contents: read # check out the repository
-
-  build:
-    name: Build
-    runs-on: ubuntu-26.04
-    needs: [test]
-    permissions:
       contents: read # check out the repository and read releases
       pull-requests: read # Release Drafter dry run reads merged PR labels
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - if: github.repository == 'chrishas35/simplefin-python-test'
-        run: sed -i -e 's/name = "simplefin"/name = "simplefin-test"/g' pyproject.toml
-      # Untagged builds are versioned as the next release Release Drafter
-      # resolves from PR labels, so dev builds match the draft. Tag pushes
-      # build the tag's exact version.
-      - name: Resolve next version
-        id: next
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
-        uses: release-drafter/release-drafter@v8.0.0
-        with:
-          dry-run: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      - name: Set dev version
-        if: ${{ steps.next.outcome == 'success' }}
-        env:
-          RESOLVED_VERSION: ${{ steps.next.outputs.resolved_version }}
-        run: |
-          : "${RESOLVED_VERSION:?Release Drafter did not resolve a version}"
-          distance=$(git describe --tags --long | sed -E 's/^.*-([0-9]+)-g[0-9a-f]+$/\1/')
-          echo "SETUPTOOLS_SCM_PRETEND_VERSION=${RESOLVED_VERSION}.dev${distance}" >> "$GITHUB_ENV"
-      - uses: hynek/build-and-inspect-python-package@v3.0.2
-  
+    with:
+      local-version: false # PyPI and TestPyPI reject local versions
+
   publish-to-pypi:
     name: Publish to PyPI
     if: github.repository == 'chrishas35/simplefin-python' && startsWith(github.ref, 'refs/tags/') # only publish to PyPI on tag pushes
     runs-on: ubuntu-26.04
-    needs: [build]
+    needs: [test]
     environment:
       name: pypi
       url: https://pypi.org/p/simplefin
@@ -119,7 +88,7 @@ jobs:
   publish-to-testpypi:
     name: Publish to TestPyPI
     runs-on: ubuntu-26.04
-    needs: [build]
+    needs: [test]
     environment:
       name: testpypi
       url: https://test.pypi.org/p/simplefin
