@@ -96,7 +96,7 @@ def transactions(
 ) -> None:
     c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
     start_dt = dt.date.today() - dt.timedelta(days=lookback_days)
-    resp = c.get_transactions(account_id, start_date=start_dt, pending=pending)
+    resp = c.get_transactions(account_id, start_dt, pending=pending)
 
     console = Console()
 

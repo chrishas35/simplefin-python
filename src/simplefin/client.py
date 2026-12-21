@@ -107,7 +107,7 @@ class SimpleFINClient:
 
     @ensure_client_initialized
     def get_transactions(
-        self, account_id: str, *, start_date: dt.date, pending: bool = False
+        self, account_id: str, start_date: dt.date, pending: bool = False
     ):
         start_dt = dt.datetime.combine(start_date, dt.datetime.min.time())
         params = {"account": account_id, "start-date": int(start_dt.timestamp())}
