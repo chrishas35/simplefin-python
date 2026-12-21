@@ -15,7 +15,8 @@ DEFAULT_LOOKBACK_DAYS = 7
 
 
 def epoch_to_datetime(epoch: int) -> dt.datetime:
-    return dt.datetime.fromtimestamp(epoch, tz=dt.UTC)
+    # Local time, matching the local dates that --start-date and --end-date use
+    return dt.datetime.fromtimestamp(epoch).astimezone()
 
 
 class DateTimeEncoder(json.JSONEncoder):
@@ -122,7 +123,7 @@ def transactions(
     else:
         days = DEFAULT_LOOKBACK_DAYS if lookback_days is None else lookback_days
         # Look back from the end date when there is one, otherwise from today
-        anchor = end if end is not None else dt.datetime.now(dt.UTC).date()
+        anchor = end if end is not None else dt.date.today()
         start = anchor - dt.timedelta(days=days)
     if end is not None and end < start:
         raise click.UsageError("--end-date must not be before the start date")

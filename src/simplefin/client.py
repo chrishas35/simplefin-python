@@ -29,9 +29,10 @@ class InvalidSetupTokenError(SimpleFINError):
 
 
 def midnight_timestamp(date: dt.date) -> int:
-    """Return the Unix timestamp for midnight UTC at the start of a date."""
-    # UTC matches the dates the CLI displays, whatever the local time zone
-    return int(dt.datetime.combine(date, dt.time.min, tzinfo=dt.UTC).timestamp())
+    """Return the Unix timestamp for local midnight at the start of a date."""
+    # A naive datetime's timestamp() uses the system time zone, including the
+    # daylight saving offset in effect on that date
+    return int(dt.datetime.combine(date, dt.time.min).timestamp())
 
 
 def ensure_client_initialized(func):
@@ -133,8 +134,8 @@ class SimpleFINClient:
     ):
         """Retrieve transactions for one account, or all accounts if the ID is None.
 
-        start_date and end_date are inclusive UTC dates. Omit them to use the
-        server's default range.
+        start_date and end_date are inclusive dates in the local time zone. Omit
+        them to use the server's default range.
         """
         if start_date is not None and end_date is not None and end_date < start_date:
             raise ValueError("end_date must not be before start_date")
