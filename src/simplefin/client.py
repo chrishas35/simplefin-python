@@ -2,6 +2,8 @@ import datetime as dt
 import logging
 from base64 import b64decode
 from functools import wraps
+from types import TracebackType
+from typing import Self
 
 import httpx
 
@@ -46,12 +48,31 @@ class SimpleFINClient:
             # can't leak into exception messages, tracebacks, or logs
             url = httpx.URL(access_url or "")
             auth = httpx.BasicAuth(url.username, url.password) if url.username else None
-            http_client = httpx.Client(
+            self.client = httpx.Client(
                 base_url=url.copy_with(userinfo=b""),
                 auth=auth,
                 timeout=DEFAULT_TIMEOUT,
             )
-        self.client = http_client
+            self._owns_client = True
+        else:
+            self.client = http_client
+            self._owns_client = False
+
+    def close(self) -> None:
+        """Close the HTTP client if this instance created it."""
+        if self._owns_client:
+            self.client.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
 
     @staticmethod
     def get_access_url(setup_token: str, *, http_client: httpx.Client | None = None):
