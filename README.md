@@ -278,7 +278,12 @@ cog.out(
 ]]] -->
 ```
 ❯ simplefin info
-{'versions': ['1.0']}
+   SimpleFIN Info   
+┏━━━━━━━━━━┳━━━━━━━┓
+┃ Field    ┃ Value ┃
+┡━━━━━━━━━━╇━━━━━━━┩
+│ versions │ 1.0   │
+└──────────┴───────┘
 ```
 <!-- [[[end]]] -->
 

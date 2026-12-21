@@ -125,8 +125,22 @@ def test_info(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock, args: list[
     result = runner.invoke(cli, ["info", *args])
 
     assert result.exit_code == 0
+    assert "SimpleFIN Info" in result.output
     assert "versions" in result.output
     assert "1.0" in result.output
+
+
+def test_info_table_lists_each_field(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
+):
+    response = {"versions": ["1.0", "2.0"], "message": "Scheduled maintenance"}
+    httpx_mock.add_response(method="GET", url=f"{ACCESS_URL}/info", json=response)
+
+    result = runner.invoke(cli, ["info"])
+
+    assert result.exit_code == 0
+    assert "1.0, 2.0" in result.output
+    assert "Scheduled maintenance" in result.output
 
 
 def test_info_json(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):

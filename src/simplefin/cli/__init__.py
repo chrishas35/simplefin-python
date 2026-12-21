@@ -5,7 +5,6 @@ import os
 # from datetime import date
 import click
 from rich.console import Console
-from rich.pretty import pprint
 from rich.table import Table
 
 from simplefin.client import SimpleFINClient
@@ -133,7 +132,17 @@ def info(format: str) -> None:
     if format == "json":
         click.echo(json.dumps(info, indent=4))
     else:
-        pprint(info)
+        table = Table(title="SimpleFIN Info")
+        table.add_column("Field")
+        table.add_column("Value")
+
+        for field, value in info.items():
+            if isinstance(value, list):
+                value = ", ".join(str(v) for v in value)
+            table.add_row(field, str(value))
+
+        console = Console()
+        console.print(table)
 
 
 if __name__ == "__main__":
