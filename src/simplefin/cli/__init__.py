@@ -53,8 +53,7 @@ def accounts(format: str) -> None:
     accounts = c.get_accounts()
 
     if format == "json":
-        console = Console()
-        console.print(json.dumps(accounts, indent=4, cls=DateTimeEncoder))
+        click.echo(json.dumps(accounts, indent=4, cls=DateTimeEncoder))
     else:
         table = Table(title="SimpleFIN Accounts")
         table.add_column("Institution")
@@ -98,11 +97,10 @@ def transactions(
     start_dt = dt.date.today() - dt.timedelta(days=lookback_days)
     resp = c.get_transactions(account_id, start_dt, pending=pending)
 
-    console = Console()
-
     if format == "json":
-        console.print(json.dumps(resp, indent=4))
+        click.echo(json.dumps(resp, indent=4))
     else:
+        console = Console()
         if len(resp["accounts"]) == 0:
             console.print("No transactions found")
             return
