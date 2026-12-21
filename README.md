@@ -120,9 +120,12 @@ cog.out(
 ```
 <!-- [[[end]]] -->
 
-#### Get transactions for an account
+#### Get transactions
 
-`simplefin transactions ACCOUNT_ID [--format FORMAT] [--lookback-days INTEGER] [--pending]`
+`simplefin transactions [ACCOUNT_ID] [--format FORMAT] [--lookback-days INTEGER] [--pending]`
+
+Pass an account ID for one account, or omit it to get transactions for all
+accounts in one request.
 
 <!-- [[[cog
 import cog
@@ -136,16 +139,15 @@ cog.out(
 ]]] -->
 ```
 ❯ simplefin transactions "Demo Savings"
-         Transactions for Demo Savings         
+      Transactions for SimpleFIN Savings       
+           Account ID: Demo Savings            
 ┏━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
 ┃ Date        ┃ Payee               ┃ Amount  ┃
 ┡━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│ 19 Dec 2026 │ John's Fishin Shack │ -95.50  │
-│ 19 Dec 2026 │ Grocery store       │ -45.50  │
-│ 20 Dec 2026 │ John's Fishin Shack │ -100.00 │
-│ 20 Dec 2026 │ Grocery store       │ -40.00  │
 │ 21 Dec 2026 │ John's Fishin Shack │ -105.50 │
 │ 21 Dec 2026 │ Grocery store       │ -35.50  │
+│ 22 Dec 2026 │ John's Fishin Shack │ -110.00 │
+│ 22 Dec 2026 │ Grocery store       │ -30.00  │
 └─────────────┴─────────────────────┴─────────┘
 ```
 <!-- [[[end]]] -->
@@ -262,6 +264,43 @@ cog.out(
 ```
 <!-- [[[end]]] -->
 
+##### All accounts
+
+<!-- [[[cog
+import cog
+from simplefin import cli
+from click.testing import CliRunner
+runner = CliRunner()
+result = runner.invoke(cli, ["transactions", "--lookback-days", 1])
+cog.out(
+    "```\n❯ simplefin transactions\n{}```".format(result.output)
+)
+]]] -->
+```
+❯ simplefin transactions
+      Transactions for SimpleFIN Savings       
+           Account ID: Demo Savings            
+┏━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
+┃ Date        ┃ Payee               ┃ Amount  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
+│ 21 Dec 2026 │ John's Fishin Shack │ -105.50 │
+│ 21 Dec 2026 │ Grocery store       │ -35.50  │
+│ 22 Dec 2026 │ John's Fishin Shack │ -110.00 │
+│ 22 Dec 2026 │ Grocery store       │ -30.00  │
+└─────────────┴─────────────────────┴─────────┘
+      Transactions for SimpleFIN Checking      
+           Account ID: Demo Checking           
+┏━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
+┃ Date        ┃ Payee               ┃ Amount  ┃
+┡━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
+│ 21 Dec 2026 │ John's Fishin Shack │ -137.74 │
+│ 21 Dec 2026 │ Grocery store       │ -45.58  │
+│ 22 Dec 2026 │ John's Fishin Shack │ -143.39 │
+│ 22 Dec 2026 │ Grocery store       │ -39.93  │
+└─────────────┴─────────────────────┴─────────┘
+```
+<!-- [[[end]]] -->
+
 ##### Pending transactions
 
 Use `--pending` to include pending transactions when the server supports them.
@@ -289,7 +328,8 @@ cog.out(
 ]]] -->
 ```
 ❯ simplefin transactions "Demo Savings" --pending
-         Transactions for Demo Savings         
+      Transactions for SimpleFIN Savings       
+           Account ID: Demo Savings            
 ┏━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
 ┃ Date        ┃ Payee               ┃ Amount  ┃
 ┡━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩

@@ -112,6 +112,7 @@ def test_transactions_pending(
         "accounts": [
             {
                 "id": "Demo Savings",
+                "name": "SimpleFIN Savings",
                 "transactions": [
                     {"posted": 0, "payee": "Coffee shop", "amount": "-5.00"},
                     {
@@ -142,6 +143,124 @@ def test_transactions_pending(
         assert "1970" not in result.stdout
         assert "Coffee shop" in result.stdout
         assert "Book shop" in result.stdout
+
+
+@pytest.mark.parametrize("format", ["table", "json"])
+def test_transactions_for_all_accounts(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock, format: str
+):
+    start_date = dt.date.today() - dt.timedelta(days=7)
+    start = int(dt.datetime.combine(start_date, dt.time.min).timestamp())
+    response = {
+        "errors": [],
+        "accounts": [
+            {
+                "id": account_id,
+                "name": f"SimpleFIN {account_id}",
+                "transactions": [
+                    {"posted": 1736496000, "payee": payee, "amount": "-5.00"}
+                ],
+            }
+            for account_id, payee in [("Savings", "Bakery"), ("Checking", "Grocer")]
+        ],
+    }
+    httpx_mock.add_response(
+        method="GET", url=f"{ACCESS_URL}/accounts?start-date={start}", json=response
+    )
+
+    result = runner.invoke(cli, ["transactions", "--format", format])
+
+    assert result.exit_code == 0
+    assert len(httpx_mock.get_requests()) == 1
+    if format == "json":
+        assert json.loads(result.stdout) == response
+    else:
+        assert "Transactions for SimpleFIN Savings" in result.stdout
+        assert "Account ID: Savings" in result.stdout
+        assert "Transactions for SimpleFIN Checking" in result.stdout
+        assert "Account ID: Checking" in result.stdout
+        assert "Bakery" in result.stdout
+        assert "Grocer" in result.stdout
+
+
+def test_transactions_skips_accounts_without_transactions(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
+):
+    start_date = dt.date.today() - dt.timedelta(days=7)
+    start = int(dt.datetime.combine(start_date, dt.time.min).timestamp())
+    response = {
+        "errors": [],
+        "accounts": [
+            {
+                "id": "Savings",
+                "name": "SimpleFIN Savings",
+                "transactions": [
+                    {"posted": 1736496000, "payee": "Bakery", "amount": "-5.00"}
+                ],
+            },
+            {"id": "Empty", "name": "Empty", "transactions": []},
+            {"id": "Omitted", "name": "Omitted"},
+        ],
+    }
+    httpx_mock.add_response(
+        method="GET", url=f"{ACCESS_URL}/accounts?start-date={start}", json=response
+    )
+
+    result = runner.invoke(cli, ["transactions"])
+
+    assert result.exit_code == 0
+    assert "Transactions for SimpleFIN Savings" in result.stdout
+    assert "Empty" not in result.stdout
+    assert "Omitted" not in result.stdout
+
+
+@pytest.mark.parametrize("transactions", [[], None])
+def test_transactions_none_found_for_account(
+    runner: CliRunner,
+    httpx_mock: pytest_httpx.HTTPXMock,
+    transactions: list | None,
+):
+    account: dict = {"id": "Demo Empty Account"}
+    if transactions is not None:
+        account["transactions"] = transactions
+    httpx_mock.add_response(
+        method="GET",
+        url=transactions_url("Demo Empty Account", 7),
+        json={"errors": [], "accounts": [account]},
+    )
+
+    result = runner.invoke(cli, ["transactions", "Demo Empty Account"])
+
+    assert result.exit_code == 0
+    assert "No transactions found" in result.output
+
+
+def test_transactions_title_does_not_wrap(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
+):
+    account_id = "ACT-3f9c2b1e-8d4a-4c6f-9b2e-1a7d5e0c4f88"
+    httpx_mock.add_response(
+        method="GET",
+        url=transactions_url(account_id, 7),
+        json={
+            "errors": [],
+            "accounts": [
+                {
+                    "id": account_id,
+                    "name": "A Long Account Name For Wrapping",
+                    "transactions": [
+                        {"posted": 1736496000, "payee": "Cafe", "amount": "-5.00"}
+                    ],
+                }
+            ],
+        },
+    )
+
+    result = runner.invoke(cli, ["transactions", account_id])
+
+    assert result.exit_code == 0
+    assert "Transactions for A Long Account Name For Wrapping" in result.stdout
+    assert f"Account ID: {account_id}" in result.stdout
 
 
 def test_transactions_none_found(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
