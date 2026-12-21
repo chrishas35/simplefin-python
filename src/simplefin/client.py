@@ -11,6 +11,10 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 30
 
+# The server picks the protocol version when a request doesn't name one, and
+# version 2 changes the response shape, so ask for the version 1 shape we parse
+PROTOCOL_VERSION = 1
+
 
 class SimpleFINError(Exception):
     """Base class for errors raised by the SimpleFIN client."""
@@ -90,19 +94,22 @@ class SimpleFINClient:
         access_url = response.text
         return access_url
 
+    def _get_account_set(self, params: dict[str, str | int]):
+        response = self.client.get(
+            "/accounts", params={**params, "version": PROTOCOL_VERSION}
+        )
+        response.raise_for_status()
+        return response.json()
+
     @ensure_client_initialized
     def get_accounts(self):
-        response = self.client.get("/accounts", params={"balances-only": 1})
-        response.raise_for_status()
-        return response.json()["accounts"]
+        return self._get_account_set({"balances-only": 1})["accounts"]
 
     @ensure_client_initialized
     def get_account(self, account_id: str):
-        response = self.client.get(
-            "/accounts", params={"account": account_id, "balances-only": 1}
-        )
-        response.raise_for_status()
-        accounts = response.json()["accounts"]
+        accounts = self._get_account_set({"account": account_id, "balances-only": 1})[
+            "accounts"
+        ]
         return accounts[0] if accounts else None
 
     @ensure_client_initialized
@@ -117,14 +124,10 @@ class SimpleFINClient:
         params["start-date"] = int(start_dt.timestamp())
         if pending:
             params["pending"] = 1
-        response = self.client.get("/accounts", params=params)
-        response.raise_for_status()
 
         # Include errors & holdings?
 
-        resp = response.json()
-
-        return resp
+        return self._get_account_set(params)
 
     @ensure_client_initialized
     def get_info(self):

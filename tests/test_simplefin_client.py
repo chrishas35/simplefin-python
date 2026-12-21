@@ -64,7 +64,7 @@ def test_get_accounts(httpx_mock: pytest_httpx.HTTPXMock):
 
     httpx_mock.add_response(
         method="GET",
-        url=f"{access_url}/accounts?balances-only=1",
+        url=f"{access_url}/accounts?balances-only=1&version=1",
         json=accounts_response,
     )
 
@@ -83,7 +83,7 @@ def test_get_account(httpx_mock: pytest_httpx.HTTPXMock):
 
     httpx_mock.add_response(
         method="GET",
-        url=f"{access_url}/accounts?account={account_id}&balances-only=1",
+        url=f"{access_url}/accounts?account={account_id}&balances-only=1&version=1",
         json=account_response,
     )
 
@@ -102,7 +102,7 @@ def test_get_transactions(httpx_mock: pytest_httpx.HTTPXMock):
 
     httpx_mock.add_response(
         method="GET",
-        url=f"{access_url}/accounts?account={account_id}&start-date={int(dt.datetime.combine(start_date, dt.time.min).timestamp())}",
+        url=f"{access_url}/accounts?account={account_id}&start-date={int(dt.datetime.combine(start_date, dt.time.min).timestamp())}&version=1",
         json=transactions_response,
     )
 

@@ -27,7 +27,7 @@ def load_fixture(name: str) -> dict:
 def transactions_url(account_id: str, lookback_days: int) -> str:
     start_date = dt.date.today() - dt.timedelta(days=lookback_days)
     start = int(dt.datetime.combine(start_date, dt.time.min).timestamp())
-    return f"{ACCESS_URL}/accounts?account={account_id}&start-date={start}"
+    return f"{ACCESS_URL}/accounts?account={account_id}&start-date={start}&version=1"
 
 
 def test_setup(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
@@ -44,7 +44,7 @@ def test_setup(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
 def test_accounts_table(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     httpx_mock.add_response(
         method="GET",
-        url=f"{ACCESS_URL}/accounts?balances-only=1",
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1",
         json=load_fixture("accounts"),
     )
 
@@ -60,7 +60,7 @@ def test_accounts_json(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     accounts_response = load_fixture("accounts")
     httpx_mock.add_response(
         method="GET",
-        url=f"{ACCESS_URL}/accounts?balances-only=1",
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1",
         json=accounts_response,
     )
 
@@ -165,7 +165,9 @@ def test_transactions_for_all_accounts(
         ],
     }
     httpx_mock.add_response(
-        method="GET", url=f"{ACCESS_URL}/accounts?start-date={start}", json=response
+        method="GET",
+        url=f"{ACCESS_URL}/accounts?start-date={start}&version=1",
+        json=response,
     )
 
     result = runner.invoke(cli, ["transactions", "--format", format])
@@ -203,7 +205,9 @@ def test_transactions_skips_accounts_without_transactions(
         ],
     }
     httpx_mock.add_response(
-        method="GET", url=f"{ACCESS_URL}/accounts?start-date={start}", json=response
+        method="GET",
+        url=f"{ACCESS_URL}/accounts?start-date={start}&version=1",
+        json=response,
     )
 
     result = runner.invoke(cli, ["transactions"])
