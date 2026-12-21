@@ -21,6 +21,8 @@ jobs:
     permissions:
       contents: read # check out the repository and read releases
       pull-requests: read # Release Drafter dry run reads merged PR labels
+      attestations: write # build.yaml attests provenance when publishing
+      id-token: write # sign the provenance attestations
     with:
       publish: true
 
@@ -51,8 +53,7 @@ jobs:
     runs-on: ubuntu-26.04
 
     permissions:
-      contents: write # upload signed artifacts to the GitHub release
-      id-token: write # Sigstore signing
+      contents: write # upload the packages to the GitHub release
     
     steps:
       - name: Download distribution packages
@@ -60,12 +61,6 @@ jobs:
         with:
           name: Packages
           path: dist
-      - name: Sign the dists with Sigstore
-        uses: sigstore/gh-action-sigstore-python@v3.5.0
-        with:
-          inputs: >-
-            ./dist/*.tar.gz
-            ./dist/*.whl
       # - name: Create GitHub Release
       #   env:
       #     GITHUB_TOKEN: ${{ github.token }}
@@ -74,12 +69,11 @@ jobs:
       #     "$GITHUB_REF_NAME"
       #     --repo "$GITHUB_REPOSITORY"
       #     --notes ""
-      - name: Upload artifact signatures to GitHub Release
+      # Provenance is attested at build time and verifiable with
+      # `gh attestation verify`; PyPI gets its own attestations on upload
+      - name: Upload packages to GitHub Release
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        # Upload to GitHub Release using the `gh` CLI.
-        # `dist/` contains the built packages, and the
-        # sigstore-produced signatures and certificates.
         run: >-
           gh release upload
           "$GITHUB_REF_NAME" dist/**

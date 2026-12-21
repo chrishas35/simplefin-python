@@ -29,6 +29,8 @@ jobs:
     permissions:
       contents: read # check out the repository and read releases
       pull-requests: read # Release Drafter dry run reads merged PR labels
+      attestations: write # build.yaml attests provenance when publishing
+      id-token: write # sign the provenance attestations
     with:
       publish: ${{ inputs.publish == true }} # absent outside workflow_call
 
