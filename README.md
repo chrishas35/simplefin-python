@@ -261,3 +261,50 @@ cog.out(
 }
 ```
 <!-- [[[end]]] -->
+
+#### Get server information
+
+`simplefin info [--format FORMAT]`
+
+<!-- [[[cog
+import cog
+from simplefin import cli
+from click.testing import CliRunner
+runner = CliRunner()
+result = runner.invoke(cli, ["info"])
+cog.out(
+    "```\n❯ simplefin info\n{}```".format(result.output)
+)
+]]] -->
+```
+❯ simplefin info
+   SimpleFIN Info   
+┏━━━━━━━━━━┳━━━━━━━┓
+┃ Field    ┃ Value ┃
+┡━━━━━━━━━━╇━━━━━━━┩
+│ versions │ 1.0   │
+└──────────┴───────┘
+```
+<!-- [[[end]]] -->
+
+##### JSON output
+
+<!-- [[[cog
+import cog
+from simplefin import cli
+from click.testing import CliRunner
+runner = CliRunner()
+result = runner.invoke(cli, ["info", "--format", "json"])
+cog.out(
+    "```\n❯ simplefin info --format json\n{}```".format(result.output)
+)
+]]] -->
+```
+❯ simplefin info --format json
+{
+    "versions": [
+        "1.0"
+    ]
+}
+```
+<!-- [[[end]]] -->

@@ -116,16 +116,41 @@ def test_transactions_none_found(runner: CliRunner, httpx_mock: pytest_httpx.HTT
     assert "No transactions found" in result.output
 
 
-def test_info(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
+@pytest.mark.parametrize("args", [[], ["--format", "table"]])
+def test_info(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock, args: list[str]):
     httpx_mock.add_response(
         method="GET", url=f"{ACCESS_URL}/info", json=load_fixture("info")
     )
 
+    result = runner.invoke(cli, ["info", *args])
+
+    assert result.exit_code == 0
+    assert "SimpleFIN Info" in result.output
+    assert "versions" in result.output
+    assert "1.0" in result.output
+
+
+def test_info_table_lists_each_field(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
+):
+    response = {"versions": ["1.0", "2.0"], "message": "Scheduled maintenance"}
+    httpx_mock.add_response(method="GET", url=f"{ACCESS_URL}/info", json=response)
+
     result = runner.invoke(cli, ["info"])
 
     assert result.exit_code == 0
-    assert "versions" in result.output
-    assert "1.0" in result.output
+    assert "1.0, 2.0" in result.output
+    assert "Scheduled maintenance" in result.output
+
+
+def test_info_json(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
+    response = {**load_fixture("info"), "message": "[bold] " + "x" * 240}
+    httpx_mock.add_response(method="GET", url=f"{ACCESS_URL}/info", json=response)
+
+    result = runner.invoke(cli, ["info", "--format", "json"])
+
+    assert result.exit_code == 0
+    assert json.loads(result.stdout) == response
 
 
 def test_datetime_encoder():
