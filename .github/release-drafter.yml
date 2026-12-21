@@ -9,12 +9,12 @@ tag-template: "$RESOLVED_VERSION"
 
 categories:
   # exclusive: a PR with several labels is listed only in the first matching
-  # section, e.g. a feature that also touches workflows stays out of Build
+  # section, e.g. a feature that also touches workflows stays out of Build.
+  # Breaking Changes isn't exclusive, so breaking PRs are also listed by type.
   - type: "pre-exclude"
     when:
       label: "skip-changelog"
   - title: "Breaking Changes"
-    exclusive: true
     # Pre-1.0, breaking changes bump the minor version; use major after 1.0
     semver-increment: "minor"
     when:
