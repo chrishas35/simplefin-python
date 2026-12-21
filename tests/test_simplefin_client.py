@@ -2,6 +2,7 @@ import base64
 import datetime as dt
 import json
 
+import httpx
 import pytest
 import pytest_httpx
 
@@ -114,3 +115,38 @@ def test_uninitialized_client_raises():
 def test_exceptions_share_base_class():
     assert issubclass(ClientNotInitializedError, SimpleFINError)
     assert issubclass(InvalidSetupTokenError, SimpleFINError)
+
+
+def test_close_releases_owned_http_client():
+    client = SimpleFINClient()
+
+    client.close()
+    client.close()
+
+    assert client.client.is_closed
+
+
+def test_context_manager_closes_owned_http_client():
+    with SimpleFINClient() as client:
+        assert not client.client.is_closed
+
+    assert client.client.is_closed
+
+
+def test_context_manager_closes_owned_http_client_on_error():
+    client = SimpleFINClient()
+
+    with pytest.raises(RuntimeError, match="example"), client as entered:
+        assert entered is client
+        raise RuntimeError("example")
+
+    assert client.client.is_closed
+
+
+def test_injected_http_client_remains_open():
+    with httpx.Client() as http_client:
+        with SimpleFINClient(http_client=http_client) as client:
+            assert client.client is http_client
+
+        client.close()
+        assert not http_client.is_closed

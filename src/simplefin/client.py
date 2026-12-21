@@ -2,6 +2,8 @@ import datetime as dt
 import logging
 from base64 import b64decode
 from functools import wraps
+from types import TracebackType
+from typing import Self
 
 import httpx
 
@@ -39,7 +41,28 @@ class SimpleFINClient:
         access_url: str | None = None,
         http_client: httpx.Client | None = None,
     ):
-        self.client = http_client or httpx.Client(base_url=access_url or "", timeout=30)
+        self._owns_client = http_client is None
+        self.client = (
+            httpx.Client(base_url=access_url or "", timeout=30)
+            if http_client is None
+            else http_client
+        )
+
+    def close(self) -> None:
+        """Close the HTTP client if this instance created it."""
+        if self._owns_client:
+            self.client.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
 
     @staticmethod
     def get_access_url(setup_token: str):
