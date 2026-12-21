@@ -42,9 +42,14 @@ class SimpleFINClient:
         self.client = http_client or httpx.Client(base_url=access_url or "", timeout=30)
 
     @staticmethod
-    def get_access_url(setup_token: str):
+    def get_access_url(setup_token: str, *, http_client: httpx.Client | None = None):
+        """Claim a setup token using a 30-second timeout or the supplied client's policy."""
         claim_url = b64decode(setup_token).decode("utf-8")
-        response = httpx.post(claim_url)
+        response = (
+            httpx.post(claim_url, timeout=30)
+            if http_client is None
+            else http_client.post(claim_url)
+        )
 
         if response.status_code == 403:
             raise InvalidSetupTokenError("Invalid setup token")

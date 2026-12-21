@@ -2,6 +2,7 @@ import base64
 import datetime as dt
 import json
 
+import httpx
 import pytest
 import pytest_httpx
 
@@ -22,6 +23,28 @@ def test_get_access_url(httpx_mock: pytest_httpx.HTTPXMock):
 
     result = SimpleFINClient.get_access_url(setup_token)
     assert result == access_url
+
+    request = httpx_mock.get_request()
+    assert request is not None
+    assert request.extensions["timeout"] == httpx.Timeout(30).as_dict()
+
+
+def test_get_access_url_uses_provided_client(httpx_mock: pytest_httpx.HTTPXMock):
+    claim_url = "https://mock-simplefin/claim"
+    setup_token = base64.b64encode(claim_url.encode()).decode()
+    access_url = "https://mock-simplefin/access"
+    httpx_mock.add_response(method="POST", url=claim_url, text=access_url)
+
+    with httpx.Client(timeout=2.5) as client:
+        assert (
+            SimpleFINClient.get_access_url(setup_token, http_client=client)
+            == access_url
+        )
+        assert not client.is_closed
+
+    request = httpx_mock.get_request()
+    assert request is not None
+    assert request.extensions["timeout"] == httpx.Timeout(2.5).as_dict()
 
 
 def test_get_access_url_invalid_token(httpx_mock: pytest_httpx.HTTPXMock):
