@@ -35,8 +35,11 @@ jobs:
       publish: ${{ inputs.publish == true }} # absent outside workflow_call
 
   test:
-    name: Run Tests (${{ matrix.python-version }})
-    runs-on: ubuntu-26.04
+    # Ubuntu jobs keep their original names
+    name: >-
+      Run Tests (${{ matrix.python-version
+      }}${{ matrix.os != 'ubuntu-26.04' && format(', {0}', matrix.os) || '' }})
+    runs-on: ${{ matrix.os }}
     needs: build-package
     permissions:
       contents: read # check out the repository
@@ -46,10 +49,22 @@ jobs:
       fail-fast: false
       matrix:
         python-version: ${{ fromJson(needs.build-package.outputs.python-versions) }}
+        os: [ubuntu-26.04]
         include:
           # Next Python release; resolves to the latest pre-release until it ships
           - python-version: "3.16"
+            os: ubuntu-26.04
             experimental: true
+          # Time zones and terminal output differ by OS, so test the oldest
+          # supported Python on Windows and macOS too
+          - python-version: "3.13"
+            os: windows-2025
+          - python-version: "3.13"
+            os: macos-26
+    defaults:
+      run:
+        # The steps use POSIX shell commands, which Git Bash provides on Windows
+        shell: bash
 
     steps:
       # The checkout supplies uv.lock and tool config; the code under test
@@ -91,14 +106,14 @@ jobs:
 
       - name: Run tests
         env:
-          COVERAGE_FILE: .coverage.${{ matrix.python-version }}
+          COVERAGE_FILE: .coverage.${{ matrix.os }}-${{ matrix.python-version }}
         # The coverage job enforces the floor on the combined data
         run: uv run --no-sync pytest --cov-fail-under=0
 
       - name: Upload coverage data
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: coverage-data-${{ matrix.python-version }}
+          name: coverage-data-${{ matrix.os }}-${{ matrix.python-version }}
           path: .coverage.*
           include-hidden-files: true
           if-no-files-found: ignore
