@@ -129,7 +129,8 @@ accounts in one request.
 
 By default, transactions from the last 7 days are returned. Use
 `--lookback-days` to change that, or `--start-date` and `--end-date` for a
-specific range. Both dates are included and are in UTC. SimpleFIN Bridge
+specific range. With `--end-date` alone, `--lookback-days` counts back from
+that date instead of today. Both dates are included and are in UTC. SimpleFIN Bridge
 selects transactions by when they happened (`transacted_at`), not when they
 posted, so the table shows that date when it's available and the posting date
 otherwise. SimpleFIN Bridge limits each request to 90 days and caps longer

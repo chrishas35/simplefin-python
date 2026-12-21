@@ -83,18 +83,21 @@ def accounts(format: str) -> None:
 @click.option(
     "lookback_days",
     "--lookback-days",
-    type=int,
-    help=f"Number of days to look back for transactions [default: {DEFAULT_LOOKBACK_DAYS}]",
+    type=click.IntRange(min=0),
+    help="Number of days before the end date (or today) to include "
+    f"[default: {DEFAULT_LOOKBACK_DAYS}]",
 )
 @click.option(
     "--start-date",
     type=click.DateTime(formats=["%Y-%m-%d"]),
-    help="First day of transactions to include (YYYY-MM-DD)",
+    metavar="YYYY-MM-DD",
+    help="First day of transactions to include",
 )
 @click.option(
     "--end-date",
     type=click.DateTime(formats=["%Y-%m-%d"]),
-    help="Last day of transactions to include (YYYY-MM-DD)",
+    metavar="YYYY-MM-DD",
+    help="Last day of transactions to include",
 )
 @click.option(
     "--format",
@@ -113,13 +116,14 @@ def transactions(
 ) -> None:
     if start_date is not None and lookback_days is not None:
         raise click.UsageError("Use --start-date or --lookback-days, not both")
+    end = end_date.date() if end_date is not None else None
     if start_date is not None:
         start = start_date.date()
     else:
         days = DEFAULT_LOOKBACK_DAYS if lookback_days is None else lookback_days
-        today = dt.datetime.now(dt.UTC).date()
-        start = today - dt.timedelta(days=days)
-    end = end_date.date() if end_date is not None else None
+        # Look back from the end date when there is one, otherwise from today
+        anchor = end if end is not None else dt.datetime.now(dt.UTC).date()
+        start = anchor - dt.timedelta(days=days)
     if end is not None and end < start:
         raise click.UsageError("--end-date must not be before the start date")
 

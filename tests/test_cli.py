@@ -288,23 +288,30 @@ def test_transactions_date_range(runner: CliRunner, httpx_mock: pytest_httpx.HTT
     assert "No transactions found" in result.output
 
 
-def test_transactions_end_date_uses_default_lookback(
-    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
+@pytest.mark.parametrize(
+    "lookback_args, start",
+    [
+        ([], 1735862400),  # 2025-01-03T00:00:00Z, the default 7 days back
+        (["--lookback-days", "30"], 1733875200),  # 2024-12-11T00:00:00Z
+        (["--lookback-days", "0"], 1736467200),  # 2025-01-10T00:00:00Z
+    ],
+)
+def test_transactions_lookback_counts_from_end_date(
+    runner: CliRunner,
+    httpx_mock: pytest_httpx.HTTPXMock,
+    lookback_args: list[str],
+    start: int,
 ):
-    end_date = dt.datetime.now(dt.UTC).date()
-    end = int(
-        dt.datetime.combine(
-            end_date + dt.timedelta(days=1), dt.time.min, tzinfo=dt.UTC
-        ).timestamp()
-    )
+    end = 1736553600  # 2025-01-11T00:00:00Z, the day after --end-date
     httpx_mock.add_response(
         method="GET",
-        url=f"{transactions_url('Demo Savings', 7)}&end-date={end}",
+        url=f"{ACCESS_URL}/accounts?account=Demo%20Savings&start-date={start}&end-date={end}",
         json={"errors": [], "accounts": []},
     )
 
     result = runner.invoke(
-        cli, ["transactions", "Demo Savings", "--end-date", end_date.isoformat()]
+        cli,
+        ["transactions", "Demo Savings", "--end-date", "2025-01-10", *lookback_args],
     )
 
     assert result.exit_code == 0
@@ -321,6 +328,7 @@ def test_transactions_end_date_uses_default_lookback(
             ["--start-date", "2025-01-10", "--end-date", "2025-01-09"],
             "--end-date must not be before the start date",
         ),
+        (["--lookback-days", "-1"], "-1 is not in the range x>=0"),
     ],
 )
 def test_transactions_rejects_invalid_dates(
