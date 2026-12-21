@@ -39,13 +39,14 @@ cog.out(
 ]]] -->
 ```
 ❯ simplefin accounts
-                        SimpleFIN Accounts                         
-┏━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━━━━━┓
-┃ Institution    ┃ Account            ┃ Balance   ┃ Account ID    ┃
-┡━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━┩
-│ SimpleFIN Demo │ SimpleFIN Savings  │ 115525.50 │ Demo Savings  │
-│ SimpleFIN Demo │ SimpleFIN Checking │ 26134.42  │ Demo Checking │
-└────────────────┴────────────────────┴───────────┴───────────────┘
+                             SimpleFIN Accounts                              
+┏━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━┓
+┃ Institution    ┃ Account                 ┃ Balance   ┃ Account ID         ┃
+┡━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━┩
+│ SimpleFIN Demo │ SimpleFIN Savings       │ 114685.51 │ Demo Savings       │
+│ SimpleFIN Demo │ SimpleFIN Checking      │ 25035.51  │ Demo Checking      │
+│ SimpleFIN Demo │ SimpleFIN Empty Account │ 0.00      │ Demo Empty Account │
+└────────────────┴─────────────────────────┴───────────┴────────────────────┘
 ```
 <!-- [[[end]]] -->
 
@@ -65,38 +66,55 @@ cog.out(
 ❯ simplefin accounts --format json
 [
     {
-        "org": {
-            "domain": "beta-bridge.simplefin.org",
-            "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
-            "name": "SimpleFIN Demo",
-            "url": "https://beta-bridge.simplefin.org",
-            "id": "simplefin.demoorg"
-        },
         "id": "Demo Savings",
         "name": "SimpleFIN Savings",
         "currency": "USD",
-        "balance": "115525.50",
-        "available-balance": "115525.50",
-        "balance-date": 1738368000,
+        "balance": "114685.51",
+        "available-balance": "114685.51",
+        "balance-date": 1797811200,
         "transactions": [],
-        "holdings": []
-    },
-    {
+        "holdings": [],
         "org": {
             "domain": "beta-bridge.simplefin.org",
-            "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
             "name": "SimpleFIN Demo",
+            "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
             "url": "https://beta-bridge.simplefin.org",
             "id": "simplefin.demoorg"
-        },
+        }
+    },
+    {
         "id": "Demo Checking",
         "name": "SimpleFIN Checking",
         "currency": "USD",
-        "balance": "26134.42",
-        "available-balance": "26134.42",
-        "balance-date": 1738368000,
+        "balance": "25035.51",
+        "available-balance": "25035.51",
+        "balance-date": 1797811200,
         "transactions": [],
-        "holdings": []
+        "holdings": [],
+        "org": {
+            "domain": "beta-bridge.simplefin.org",
+            "name": "SimpleFIN Demo",
+            "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
+            "url": "https://beta-bridge.simplefin.org",
+            "id": "simplefin.demoorg"
+        }
+    },
+    {
+        "id": "Demo Empty Account",
+        "name": "SimpleFIN Empty Account",
+        "currency": "USD",
+        "balance": "0.00",
+        "available-balance": "0.00",
+        "balance-date": 1797811200,
+        "transactions": [],
+        "holdings": [],
+        "org": {
+            "domain": "beta-bridge.simplefin.org",
+            "name": "SimpleFIN Demo",
+            "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
+            "url": "https://beta-bridge.simplefin.org",
+            "id": "simplefin.demoorg"
+        }
     }
 ]
 ```
@@ -125,9 +143,12 @@ cog.out(
 ┏━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
 ┃ Date        ┃ Payee               ┃ Amount  ┃
 ┡━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│ 01 Feb 2025 │ You                 │ 1960.00 │
-│ 01 Feb 2025 │ John's Fishin Shack │ -05.50  │
-│ 01 Feb 2025 │ Grocery store       │ -135.50 │
+│ 19 Dec 2026 │ John's Fishin Shack │ -95.50  │
+│ 19 Dec 2026 │ Grocery store       │ -45.50  │
+│ 20 Dec 2026 │ John's Fishin Shack │ -100.00 │
+│ 20 Dec 2026 │ Grocery store       │ -40.00  │
+│ 21 Dec 2026 │ John's Fishin Shack │ -105.50 │
+│ 21 Dec 2026 │ Grocery store       │ -35.50  │
 └─────────────┴─────────────────────┴─────────┘
 ```
 <!-- [[[end]]] -->
@@ -150,43 +171,72 @@ cog.out(
     "errors": [],
     "accounts": [
         {
-            "org": {
-                "domain": "beta-bridge.simplefin.org",
-                "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
-                "name": "SimpleFIN Demo",
-                "url": "https://beta-bridge.simplefin.org",
-                "id": "simplefin.demoorg"
-            },
             "id": "Demo Savings",
             "name": "SimpleFIN Savings",
             "currency": "USD",
-            "balance": "115525.50",
-            "available-balance": "115525.50",
-            "balance-date": 1738368000,
+            "balance": "114685.51",
+            "available-balance": "114685.51",
+            "balance-date": 1797811200,
             "transactions": [
                 {
-                    "id": "1738382400",
-                    "posted": 1738382400,
-                    "amount": "1960.00",
-                    "description": "Pay day!",
-                    "payee": "You",
-                    "memo": "PAY DAY - FROM YER JOB"
-                },
-                {
-                    "id": "1738396800",
-                    "posted": 1738396800,
-                    "amount": "-05.50",
+                    "id": "1797688800",
+                    "posted": 1797688800,
+                    "amount": "-95.50",
                     "description": "Fishing bait",
                     "payee": "John's Fishin Shack",
-                    "memo": "JOHNS FISHIN SHACK BAIT"
+                    "memo": "JOHNS FISHIN SHACK BAIT",
+                    "transacted_at": 1797688800,
+                    "mcc": "5812"
                 },
                 {
-                    "id": "1738425600",
-                    "posted": 1738425600,
-                    "amount": "-135.50",
+                    "id": "1797717600",
+                    "posted": 1797717600,
+                    "amount": "-45.50",
                     "description": "Grocery store",
                     "payee": "Grocery store",
-                    "memo": "LOCAL GROCER STORE #1133"
+                    "memo": "LOCAL GROCER STORE #1133",
+                    "transacted_at": 1797717600,
+                    "mcc": "5411"
+                },
+                {
+                    "id": "1797775200",
+                    "posted": 1797775200,
+                    "amount": "-100.00",
+                    "description": "Fishing bait",
+                    "payee": "John's Fishin Shack",
+                    "memo": "JOHNS FISHIN SHACK BAIT",
+                    "transacted_at": 1797775200,
+                    "mcc": "5812"
+                },
+                {
+                    "id": "1797804000",
+                    "posted": 1797804000,
+                    "amount": "-40.00",
+                    "description": "Grocery store",
+                    "payee": "Grocery store",
+                    "memo": "LOCAL GROCER STORE #1133",
+                    "transacted_at": 1797804000,
+                    "mcc": "5411"
+                },
+                {
+                    "id": "1797861600",
+                    "posted": 1797861600,
+                    "amount": "-105.50",
+                    "description": "Fishing bait",
+                    "payee": "John's Fishin Shack",
+                    "memo": "JOHNS FISHIN SHACK BAIT",
+                    "transacted_at": 1797861600,
+                    "mcc": "5812"
+                },
+                {
+                    "id": "1797890400",
+                    "posted": 1797890400,
+                    "amount": "-35.50",
+                    "description": "Grocery store",
+                    "payee": "Grocery store",
+                    "memo": "LOCAL GROCER STORE #1133",
+                    "transacted_at": 1797890400,
+                    "mcc": "5411"
                 }
             ],
             "holdings": [
@@ -201,8 +251,62 @@ cog.out(
                     "shares": "550.0",
                     "symbol": "AAPL"
                 }
-            ]
+            ],
+            "org": {
+                "domain": "beta-bridge.simplefin.org",
+                "name": "SimpleFIN Demo",
+                "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
+                "url": "https://beta-bridge.simplefin.org",
+                "id": "simplefin.demoorg"
+            }
         }
+    ]
+}
+```
+<!-- [[[end]]] -->
+
+#### Get server information
+
+`simplefin info [--format FORMAT]`
+
+<!-- [[[cog
+import cog
+from simplefin import cli
+from click.testing import CliRunner
+runner = CliRunner()
+result = runner.invoke(cli, ["info"])
+cog.out(
+    "```\n❯ simplefin info\n{}```".format(result.output)
+)
+]]] -->
+```
+❯ simplefin info
+   SimpleFIN Info   
+┏━━━━━━━━━━┳━━━━━━━┓
+┃ Field    ┃ Value ┃
+┡━━━━━━━━━━╇━━━━━━━┩
+│ versions │ 1.0   │
+└──────────┴───────┘
+```
+<!-- [[[end]]] -->
+
+##### JSON output
+
+<!-- [[[cog
+import cog
+from simplefin import cli
+from click.testing import CliRunner
+runner = CliRunner()
+result = runner.invoke(cli, ["info", "--format", "json"])
+cog.out(
+    "```\n❯ simplefin info --format json\n{}```".format(result.output)
+)
+]]] -->
+```
+❯ simplefin info --format json
+{
+    "versions": [
+        "1.0"
     ]
 }
 ```

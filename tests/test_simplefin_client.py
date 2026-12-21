@@ -2,6 +2,7 @@ import base64
 import datetime as dt
 import json
 
+import httpx
 import pytest
 import pytest_httpx
 
@@ -22,6 +23,27 @@ def test_get_access_url(httpx_mock: pytest_httpx.HTTPXMock):
 
     result = SimpleFINClient.get_access_url(setup_token)
     assert result == access_url
+
+    request = httpx_mock.get_request()
+    assert request is not None
+    assert request.extensions["timeout"] == httpx.Timeout(30).as_dict()
+
+
+def test_get_access_url_uses_provided_client(httpx_mock: pytest_httpx.HTTPXMock):
+    claim_url = "https://mock-simplefin/claim"
+    setup_token = base64.b64encode(claim_url.encode("utf-8")).decode("utf-8")
+    access_url = "https://mock-simplefin/access"
+    httpx_mock.add_response(method="POST", url=claim_url, text=access_url)
+
+    with httpx.Client(timeout=2.5) as http_client:
+        result = SimpleFINClient.get_access_url(setup_token, http_client=http_client)
+        # The caller owns the client, so it stays open
+        assert not http_client.is_closed
+
+    assert result == access_url
+    request = httpx_mock.get_request()
+    assert request is not None
+    assert request.extensions["timeout"] == httpx.Timeout(2.5).as_dict()
 
 
 def test_get_access_url_invalid_token(httpx_mock: pytest_httpx.HTTPXMock):
@@ -104,6 +126,49 @@ def test_get_info(httpx_mock: pytest_httpx.HTTPXMock):
     assert info["versions"] == ["1.0"]
 
 
+def test_access_url_credentials_sent_as_basic_auth(
+    httpx_mock: pytest_httpx.HTTPXMock,
+):
+    # Percent-encoded userinfo is decoded before it's sent
+    client = SimpleFINClient(access_url="https://us%40er:p%3Ass@mock-simplefin/access")
+    httpx_mock.add_response(
+        method="GET", url="https://mock-simplefin/access/info", json={}
+    )
+
+    client.get_info()
+
+    request = httpx_mock.get_request()
+    assert request is not None
+    assert request.url.userinfo == b""
+    credentials = base64.b64encode(b"us@er:p:ss").decode("ascii")
+    assert request.headers["Authorization"] == f"Basic {credentials}"
+
+
+def test_uses_provided_http_client(httpx_mock: pytest_httpx.HTTPXMock):
+    http_client = httpx.Client(base_url="https://mock-simplefin/access")
+    client = SimpleFINClient(http_client=http_client)
+    httpx_mock.add_response(
+        method="GET", url="https://mock-simplefin/access/info", json={}
+    )
+
+    client.get_info()
+
+    assert client.client is http_client
+
+
+def test_http_errors_do_not_leak_credentials(httpx_mock: pytest_httpx.HTTPXMock):
+    client = SimpleFINClient(access_url="https://user:secret@mock-simplefin/access")
+    httpx_mock.add_response(
+        method="GET", url="https://mock-simplefin/access/info", status_code=500
+    )
+
+    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+        client.get_info()
+
+    assert "secret" not in str(exc_info.value)
+    assert "secret" not in str(exc_info.value.request.url)
+
+
 def test_uninitialized_client_raises():
     client = SimpleFINClient()
 
@@ -114,3 +179,38 @@ def test_uninitialized_client_raises():
 def test_exceptions_share_base_class():
     assert issubclass(ClientNotInitializedError, SimpleFINError)
     assert issubclass(InvalidSetupTokenError, SimpleFINError)
+
+
+def test_close_releases_owned_http_client():
+    client = SimpleFINClient()
+
+    client.close()
+    client.close()
+
+    assert client.client.is_closed
+
+
+def test_context_manager_closes_owned_http_client():
+    with SimpleFINClient() as client:
+        assert not client.client.is_closed
+
+    assert client.client.is_closed
+
+
+def test_context_manager_closes_owned_http_client_on_error():
+    client = SimpleFINClient()
+
+    with pytest.raises(RuntimeError, match="example"), client as entered:
+        assert entered is client
+        raise RuntimeError("example")
+
+    assert client.client.is_closed
+
+
+def test_injected_http_client_remains_open():
+    with httpx.Client() as http_client:
+        with SimpleFINClient(http_client=http_client) as client:
+            assert client.client is http_client
+
+        client.close()
+        assert not http_client.is_closed
