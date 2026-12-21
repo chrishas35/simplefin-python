@@ -6,10 +6,10 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
-      local-version:
-        description: Append the commit SHA as a local version (see build.yaml)
+      publish:
+        description: The built packages will be published (see build.yaml)
         type: boolean
-        default: true
+        default: false
 
 env:
   UV_LOCKED: "1" # fail if uv.lock is out of date with pyproject.toml
@@ -30,8 +30,7 @@ jobs:
       contents: read # check out the repository and read releases
       pull-requests: read # Release Drafter dry run reads merged PR labels
     with:
-      # Absent outside workflow_call, where the build isn't published
-      local-version: ${{ inputs.local-version != false }}
+      publish: ${{ inputs.publish == true }} # absent outside workflow_call
 
   test:
     name: Run Tests (${{ matrix.python-version }})

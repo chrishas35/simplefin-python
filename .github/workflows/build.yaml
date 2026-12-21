@@ -5,13 +5,13 @@ name: Build
 on:
   workflow_call:
     inputs:
-      local-version:
+      publish:
         description: >-
-          Append the commit SHA as a local version (+g<sha>). PyPI and
-          TestPyPI reject local versions, so builds that get published turn
-          this off.
+          The packages will be uploaded to PyPI or TestPyPI. Otherwise the
+          commit SHA is appended as a local version (+g<sha>), which those
+          indexes reject.
         type: boolean
-        default: true
+        default: false
     outputs:
       artifact-name:
         description: Name of the uploaded artifact with the wheel and sdist
@@ -55,14 +55,14 @@ jobs:
         if: ${{ steps.next.outcome == 'success' }}
         env:
           RESOLVED_VERSION: ${{ steps.next.outputs.resolved_version }}
-          LOCAL_VERSION: ${{ inputs.local-version }}
+          PUBLISH: ${{ inputs.publish }}
           # A PR's head commit, not the temporary merge commit CI checks out
           COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           : "${RESOLVED_VERSION:?Release Drafter did not resolve a version}"
           distance=$(git describe --tags --long "$COMMIT_SHA" | sed -E 's/^.*-([0-9]+)-g[0-9a-f]+$/\1/')
           version="${RESOLVED_VERSION}.dev${distance}"
-          if [ "$LOCAL_VERSION" = true ]; then
+          if [ "$PUBLISH" != true ]; then
             version="${version}+g${COMMIT_SHA::7}"
           fi
           echo "SETUPTOOLS_SCM_PRETEND_VERSION=${version}" >> "$GITHUB_ENV"

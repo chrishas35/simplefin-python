@@ -22,7 +22,7 @@ jobs:
       contents: read # check out the repository and read releases
       pull-requests: read # Release Drafter dry run reads merged PR labels
     with:
-      local-version: false # PyPI and TestPyPI reject local versions
+      publish: true
 
   publish-to-pypi:
     name: Publish to PyPI
