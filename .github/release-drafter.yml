@@ -24,15 +24,16 @@ categories:
     semver-increment: "patch"
     when:
       labels: [bug, refactoring, bugfix, fix]
+  - title: "Documentation"
+    semver-increment: "patch"
+    when:
+      labels: [documentation]
+  # Collapsed sections go last, so the expanded ones read first
   - title: "Build System & CI/CD"
     semver-increment: "patch"
     collapse-after: 0
     when:
       labels: [build, ci, testing]
-  - title: "Documentation"
-    semver-increment: "patch"
-    when:
-      labels: [documentation]
   - title: "Dependency Updates"
     semver-increment: "patch"
     collapse-after: 0
