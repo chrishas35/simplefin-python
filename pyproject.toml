@@ -7,11 +7,34 @@ authors = [
     { name = "Chris Hasenpflug", email = "git@chris.hasenpflug.net" }
 ]
 requires-python = ">=3.13"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["simplefin", "finance", "banking", "transactions", "cli"]
+# CI builds its test matrix from the Python version classifiers
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Topic :: Office/Business :: Financial",
+    "Typing :: Typed",
+]
 dependencies = [
     "click>=8.5.1",
     "httpx>=0.28.1",
     "rich>=15.0.0",
+    "tzdata>=2026.6 ; sys_platform == 'win32'",
 ]
+
+[project.urls]
+Source = "https://github.com/chrishas35/simplefin-python"
+Issues = "https://github.com/chrishas35/simplefin-python/issues"
+Changelog = "https://github.com/chrishas35/simplefin-python/releases"
 
 [project.scripts]
 simplefin = "simplefin:cli"
@@ -46,14 +69,20 @@ minversion = "9.0"
 strict = true
 testpaths = ["tests"]
 addopts = ["--cov", "--cov-report=term-missing"]
+# Fail on any warning; ignore specific ones here when they can't be fixed
+filterwarnings = ["error"]
 
 [tool.coverage.run]
 source_pkgs = ["simplefin"]
 branch = true
 
+# CI measures the installed wheel; map it back to src/ so runs combine
+[tool.coverage.paths]
+source = ["src", "**/site-packages"]
+
 [tool.coverage.report]
-# Floor a little below current coverage (100%), to catch regressions
-fail_under = 95
+# CI enforces this on coverage combined across all tested Python versions
+fail_under = 100
 # Script entry point, only run when the module is executed directly
 exclude_also = ['if __name__ == "__main__":']
 
