@@ -4,8 +4,10 @@ import os
 
 # from datetime import date
 import click
+from rich.cells import cell_len
 from rich.console import Console
 from rich.table import Table
+from rich.text import Text
 
 from simplefin.client import SimpleFINClient
 
@@ -75,7 +77,7 @@ def accounts(format: str) -> None:
 
 # TODO: Add date range option
 @cli.command()
-@click.argument("account_id", type=str)
+@click.argument("account_id", type=str, required=False)
 @click.option(
     "lookback_days",
     "--lookback-days",
@@ -91,7 +93,7 @@ def accounts(format: str) -> None:
 )
 @click.option("--pending", is_flag=True, help="Include pending transactions")
 def transactions(
-    account_id: str, format: str, lookback_days: int, pending: bool
+    account_id: str | None, format: str, lookback_days: int, pending: bool
 ) -> None:
     c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
     start_dt = dt.date.today() - dt.timedelta(days=lookback_days)
@@ -101,25 +103,35 @@ def transactions(
         click.echo(json.dumps(resp, indent=4))
     else:
         console = Console()
-        if len(resp["accounts"]) == 0:
+        # Transactions are optional on an account, and empty accounts get no table
+        accounts = [a for a in resp["accounts"] if a.get("transactions")]
+        if not accounts:
             console.print("No transactions found")
             return
 
-        table = Table(title=f"Transactions for {account_id}")
-        table.add_column("Date")
-        table.add_column("Payee")
-        table.add_column("Amount")
-
-        for txn in resp["accounts"][0]["transactions"]:
-            posted = txn["posted"]
-            date = (
-                "Pending"
-                if txn.get("pending") is True or posted == 0
-                else epoch_to_datetime(posted).strftime("%d %b %Y")
+        for account in accounts:
+            name_line = f"Transactions for {account['name']}"
+            id_line = f"Account ID: {account['id']}"
+            # Rich wraps a title to the table's width, so widen narrow tables to
+            # fit it, with two columns of margin on each side
+            table = Table(
+                title=Text.assemble(f"{name_line}\n", (id_line, "dim")),
+                min_width=max(cell_len(name_line), cell_len(id_line)) + 4,
             )
-            table.add_row(date, txn["payee"], str(txn["amount"]))
+            table.add_column("Date")
+            table.add_column("Payee")
+            table.add_column("Amount")
 
-        console.print(table)
+            for txn in account["transactions"]:
+                posted = txn["posted"]
+                date = (
+                    "Pending"
+                    if txn.get("pending") is True or posted == 0
+                    else epoch_to_datetime(posted).strftime("%d %b %Y")
+                )
+                table.add_row(date, txn["payee"], str(txn["amount"]))
+
+            console.print(table)
 
 
 @cli.command()
