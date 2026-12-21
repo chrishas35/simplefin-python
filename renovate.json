@@ -4,6 +4,7 @@
     "config:best-practices"
   ],
   "labels": ["dependencies"],
+  "dependencyDashboardAutoclose": true,
   "constraints": {
     "ghActionsLock": "v0.5.1"
   },
