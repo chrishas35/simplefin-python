@@ -500,7 +500,7 @@ def test_holdings(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock, format:
     }
     httpx_mock.add_response(
         method="GET",
-        url=f"{ACCESS_URL}/accounts?balances-only=1",
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1",
         json={
             "accounts": [{"id": "Investing", "holdings": [position]}, {"id": "Cash"}]
         },
@@ -522,7 +522,7 @@ def test_holdings_unknown_account(
 ):
     httpx_mock.add_response(
         method="GET",
-        url=f"{ACCESS_URL}/accounts?account=Missing&balances-only=1",
+        url=f"{ACCESS_URL}/accounts?account=Missing&balances-only=1&version=1",
         json={"accounts": []},
     )
     result = runner.invoke(cli, ["holdings", "Missing"])
