@@ -137,10 +137,12 @@ jobs:
           merge-multiple: true
 
       - name: Combine coverage and check the floor
+        # The reports would otherwise also exit nonzero under the floor and
+        # stop the step before the summary is written; only the last enforces
         run: |
           uv run coverage combine
-          uv run coverage html --skip-covered --skip-empty
-          uv run coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+          uv run coverage html --skip-covered --skip-empty --fail-under=0
+          uv run coverage report --format=markdown --fail-under=0 >> "$GITHUB_STEP_SUMMARY"
           uv run coverage report
 
       - name: Upload HTML report
