@@ -262,10 +262,44 @@ cog.out(
 ```
 <!-- [[[end]]] -->
 
-
 #### Get server information
 
-`simplefin info [--format json|table]`
+`simplefin info [--format FORMAT]`
 
-The default displays server information for reading in a terminal. Use
-`simplefin info --format json` to consume the response in a script.
+<!-- [[[cog
+import cog
+from simplefin import cli
+from click.testing import CliRunner
+runner = CliRunner()
+result = runner.invoke(cli, ["info"])
+cog.out(
+    "```\n❯ simplefin info\n{}```".format(result.output)
+)
+]]] -->
+```
+❯ simplefin info
+{'versions': ['1.0']}
+```
+<!-- [[[end]]] -->
+
+##### JSON output
+
+<!-- [[[cog
+import cog
+from simplefin import cli
+from click.testing import CliRunner
+runner = CliRunner()
+result = runner.invoke(cli, ["info", "--format", "json"])
+cog.out(
+    "```\n❯ simplefin info --format json\n{}```".format(result.output)
+)
+]]] -->
+```
+❯ simplefin info --format json
+{
+    "versions": [
+        "1.0"
+    ]
+}
+```
+<!-- [[[end]]] -->
