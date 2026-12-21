@@ -29,12 +29,10 @@ build:
   - any:
       - head-branch: ['^(build|ci|test)/']
       - changed-files:
+          # One brace glob, not a list: any-glob-to-all-files needs a single
+          # glob to match every file, so a list would miss mixed PRs such as
+          # pyproject.toml + uv.lock
           - any-glob-to-all-files:
-              - '.github/**'
-              - 'tests/**'
-              - 'pyproject.toml'
-              - 'uv.lock'
-              - 'renovate.json'
-              - '.python-version'
+              - '{.github/**,tests/**,pyproject.toml,uv.lock,renovate.json,.python-version}'
   # Keeps build off dependency updates, which often only touch workflows
   - head-branch: ['^(?!(deps|renovate)/)']
