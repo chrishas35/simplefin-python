@@ -1,6 +1,7 @@
 import base64
 import datetime as dt
 import json
+from zoneinfo import ZoneInfo
 
 import pytest
 import pytest_httpx
@@ -9,6 +10,7 @@ from click.testing import CliRunner
 from simplefin.cli import DateTimeEncoder, cli
 
 ACCESS_URL = "https://mock-simplefin/access"
+CENTRAL = ZoneInfo("America/Chicago")
 
 
 @pytest.fixture
@@ -24,10 +26,12 @@ def load_fixture(name: str) -> dict:
         return json.load(f)
 
 
-def transactions_url(account_id: str, lookback_days: int) -> str:
-    start_date = dt.date.today() - dt.timedelta(days=lookback_days)
-    start = int(dt.datetime.combine(start_date, dt.time.min).timestamp())
-    return f"{ACCESS_URL}/accounts?account={account_id}&start-date={start}"
+def transactions_url(
+    account_id: str, lookback_days: int, tz: dt.tzinfo | None = None
+) -> str:
+    start_date = dt.datetime.now(tz).date() - dt.timedelta(days=lookback_days)
+    start = int(dt.datetime.combine(start_date, dt.time.min, tzinfo=tz).timestamp())
+    return f"{ACCESS_URL}/accounts?account={account_id}&start-date={start}&version=1"
 
 
 def test_setup(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
@@ -44,7 +48,7 @@ def test_setup(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
 def test_accounts_table(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     httpx_mock.add_response(
         method="GET",
-        url=f"{ACCESS_URL}/accounts?balances-only=1",
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1",
         json=load_fixture("accounts"),
     )
 
@@ -61,7 +65,7 @@ def test_accounts_json(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     accounts_response["accounts"][0]["name"] = "[red]" + "x" * 240
     httpx_mock.add_response(
         method="GET",
-        url=f"{ACCESS_URL}/accounts?balances-only=1",
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1",
         json=accounts_response,
     )
 
@@ -74,16 +78,18 @@ def test_accounts_json(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
 def test_transactions_table(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     httpx_mock.add_response(
         method="GET",
-        url=transactions_url("Demo Savings", 7),
+        url=transactions_url("Demo Savings", 7, CENTRAL),
         json=load_fixture("transactions"),
     )
 
-    result = runner.invoke(cli, ["transactions", "Demo Savings"])
+    result = runner.invoke(
+        cli, ["transactions", "Demo Savings", "--timezone", "America/Chicago"]
+    )
 
     assert result.exit_code == 0
     assert "John's Fishin Shack" in result.output
     assert "-50.00" in result.output
-    # posted 1736496000 is 2025-01-10 08:00 UTC
+    # posted 1736496000 is 2025-01-10 08:00 UTC, 02:00 US Central
     assert "10 Jan 2025" in result.output
 
 
@@ -169,7 +175,9 @@ def test_transactions_for_all_accounts(
         ],
     }
     httpx_mock.add_response(
-        method="GET", url=f"{ACCESS_URL}/accounts?start-date={start}", json=response
+        method="GET",
+        url=f"{ACCESS_URL}/accounts?start-date={start}&version=1",
+        json=response,
     )
 
     result = runner.invoke(cli, ["transactions", "--format", format])
@@ -207,7 +215,9 @@ def test_transactions_skips_accounts_without_transactions(
         ],
     }
     httpx_mock.add_response(
-        method="GET", url=f"{ACCESS_URL}/accounts?start-date={start}", json=response
+        method="GET",
+        url=f"{ACCESS_URL}/accounts?start-date={start}&version=1",
+        json=response,
     )
 
     result = runner.invoke(cli, ["transactions"])
@@ -265,6 +275,172 @@ def test_transactions_title_does_not_wrap(
     assert result.exit_code == 0
     assert "Transactions for A Long Account Name For Wrapping" in result.stdout
     assert f"Account ID: {account_id}" in result.stdout
+
+
+def test_transactions_date_range(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
+    start = 1735711200  # 2025-01-01 midnight US Central
+    end = 1736575200  # 2025-01-11 midnight US Central, the day after --end-date
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{ACCESS_URL}/accounts?account=Demo%20Savings&start-date={start}&end-date={end}&version=1",
+        json={"errors": [], "accounts": []},
+    )
+
+    result = runner.invoke(
+        cli,
+        [
+            "transactions",
+            "Demo Savings",
+            "--start-date",
+            "2025-01-01",
+            "--end-date",
+            "2025-01-10",
+            "--timezone",
+            "America/Chicago",
+        ],
+    )
+
+    assert result.exit_code == 0
+    assert "No transactions found" in result.output
+
+
+@pytest.mark.parametrize(
+    "lookback_args, start",
+    [
+        # Midnight US Central
+        ([], 1735884000),  # 2025-01-03, the default 7 days back
+        (["--lookback-days", "30"], 1733896800),  # 2024-12-11
+        (["--lookback-days", "0"], 1736488800),  # 2025-01-10
+    ],
+)
+def test_transactions_lookback_counts_from_end_date(
+    runner: CliRunner,
+    httpx_mock: pytest_httpx.HTTPXMock,
+    lookback_args: list[str],
+    start: int,
+):
+    end = 1736575200  # 2025-01-11 midnight US Central, the day after --end-date
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{ACCESS_URL}/accounts?account=Demo%20Savings&start-date={start}&end-date={end}&version=1",
+        json={"errors": [], "accounts": []},
+    )
+
+    result = runner.invoke(
+        cli,
+        [
+            "transactions",
+            "Demo Savings",
+            "--end-date",
+            "2025-01-10",
+            "--timezone",
+            "America/Chicago",
+            *lookback_args,
+        ],
+    )
+
+    assert result.exit_code == 0
+
+
+@pytest.mark.parametrize(
+    "args, message",
+    [
+        (
+            ["--start-date", "2025-01-01", "--lookback-days", "7"],
+            "Use --start-date or --lookback-days, not both",
+        ),
+        (
+            ["--start-date", "2025-01-10", "--end-date", "2025-01-09"],
+            "--end-date must not be before the start date",
+        ),
+        (["--lookback-days", "-1"], "-1 is not in the range x>=0"),
+        (["--timezone", "Mars/Olympus_Mons"], "unknown time zone 'Mars/Olympus_Mons'"),
+    ],
+)
+def test_transactions_rejects_invalid_dates(
+    runner: CliRunner, args: list[str], message: str
+):
+    result = runner.invoke(cli, ["transactions", *args])
+
+    assert result.exit_code == 2
+    assert message in result.output
+
+
+def test_transactions_show_transacted_date(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
+):
+    httpx_mock.add_response(
+        method="GET",
+        url=transactions_url("Demo Savings", 7, CENTRAL),
+        json={
+            "errors": [],
+            "accounts": [
+                {
+                    "id": "Demo Savings",
+                    "name": "SimpleFIN Savings",
+                    "transactions": [
+                        {
+                            "posted": 1765887997,  # 2025-12-16T12:26:37Z
+                            "transacted_at": 1765719480,  # 2025-12-14T13:38:00Z
+                            "payee": "Bakery",
+                            "amount": "-5.00",
+                        },
+                        {
+                            "posted": 1765887998,  # 2025-12-16T12:26:38Z
+                            "payee": "Grocer",
+                            "amount": "-20.00",
+                        },
+                    ],
+                }
+            ],
+        },
+    )
+
+    result = runner.invoke(
+        cli, ["transactions", "Demo Savings", "--timezone", "America/Chicago"]
+    )
+
+    assert result.exit_code == 0
+    bakery = next(line for line in result.stdout.splitlines() if "Bakery" in line)
+    grocer = next(line for line in result.stdout.splitlines() if "Grocer" in line)
+    assert "14 Dec 2025" in bakery
+    assert "16 Dec 2025" in grocer
+
+
+@pytest.mark.parametrize(
+    "zone, shown", [("America/Chicago", "14 Dec 2025"), ("Asia/Tokyo", "15 Dec 2025")]
+)
+def test_transactions_show_local_dates(
+    runner: CliRunner,
+    httpx_mock: pytest_httpx.HTTPXMock,
+    zone: str,
+    shown: str,
+):
+    httpx_mock.add_response(
+        method="GET",
+        url=transactions_url("Demo Savings", 7, ZoneInfo(zone)),
+        json={
+            "errors": [],
+            "accounts": [
+                {
+                    "id": "Demo Savings",
+                    "name": "SimpleFIN Savings",
+                    "transactions": [
+                        {
+                            "posted": 1765767600,  # 2025-12-15T03:00:00Z
+                            "payee": "Bakery",
+                            "amount": "-5.00",
+                        }
+                    ],
+                }
+            ],
+        },
+    )
+
+    result = runner.invoke(cli, ["transactions", "Demo Savings", "--timezone", zone])
+
+    assert result.exit_code == 0
+    assert shown in result.stdout
 
 
 def test_transactions_none_found(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
