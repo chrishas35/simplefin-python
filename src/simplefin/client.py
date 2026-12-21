@@ -43,7 +43,6 @@ class SimpleFINClient:
         access_url: str | None = None,
         http_client: httpx.Client | None = None,
     ):
-        self._owns_client = http_client is None
         if http_client is None:
             # Keep the access URL's credentials out of request URLs, so they
             # can't leak into exception messages, tracebacks, or logs
@@ -54,6 +53,9 @@ class SimpleFINClient:
                 auth=auth,
                 timeout=DEFAULT_TIMEOUT,
             )
+            self._owns_client = True
+        else:
+            self._owns_client = False
         self.client = http_client
 
     def close(self) -> None:
