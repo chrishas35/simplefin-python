@@ -1,7 +1,7 @@
 [project]
 dynamic=["version"]
 name = "simplefin"
-description = "Add your description here"
+description = "Python client library and command-line interface for the SimpleFIN Bridge API"
 readme = "README.md"
 authors = [
     { name = "Chris Hasenpflug", email = "git@chris.hasenpflug.net" }
