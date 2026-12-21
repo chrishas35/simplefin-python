@@ -28,6 +28,12 @@ class InvalidSetupTokenError(SimpleFINError):
     """Raised when a setup token is rejected while claiming an access URL."""
 
 
+def midnight_timestamp(date: dt.date) -> int:
+    """Return the Unix timestamp for midnight UTC at the start of a date."""
+    # UTC matches the dates the CLI displays, whatever the local time zone
+    return int(dt.datetime.combine(date, dt.time.min, tzinfo=dt.UTC).timestamp())
+
+
 def ensure_client_initialized(func):
     @wraps(func)
     def wrapper(self, *args, **kwargs):
@@ -94,40 +100,63 @@ class SimpleFINClient:
         access_url = response.text
         return access_url
 
-    def _get_account_set(self, params: dict[str, str | int]):
-        response = self.client.get(
-            "/accounts", params={**params, "version": PROTOCOL_VERSION}
-        )
-        response.raise_for_status()
-        return response.json()
-
     @ensure_client_initialized
     def get_accounts(self):
-        return self._get_account_set({"balances-only": 1})["accounts"]
+        response = self.client.get(
+            "/accounts", params={"balances-only": 1, "version": PROTOCOL_VERSION}
+        )
+        response.raise_for_status()
+        return response.json()["accounts"]
 
     @ensure_client_initialized
     def get_account(self, account_id: str):
-        accounts = self._get_account_set({"account": account_id, "balances-only": 1})[
-            "accounts"
-        ]
+        response = self.client.get(
+            "/accounts",
+            params={
+                "account": account_id,
+                "balances-only": 1,
+                "version": PROTOCOL_VERSION,
+            },
+        )
+        response.raise_for_status()
+        accounts = response.json()["accounts"]
         return accounts[0] if accounts else None
 
     @ensure_client_initialized
     def get_transactions(
-        self, account_id: str | None, start_date: dt.date, pending: bool = False
+        self,
+        account_id: str | None = None,
+        *,
+        start_date: dt.date | None = None,
+        end_date: dt.date | None = None,
+        pending: bool = False,
     ):
-        """Retrieve transactions for one account, or all accounts if the ID is None."""
-        start_dt = dt.datetime.combine(start_date, dt.datetime.min.time())
-        params: dict[str, str | int] = {}
+        """Retrieve transactions for one account, or all accounts if the ID is None.
+
+        start_date and end_date are inclusive UTC dates. Omit them to use the
+        server's default range.
+        """
+        if start_date is not None and end_date is not None and end_date < start_date:
+            raise ValueError("end_date must not be before start_date")
+
+        params: dict[str, str | int] = {"version": PROTOCOL_VERSION}
         if account_id is not None:
             params["account"] = account_id
-        params["start-date"] = int(start_dt.timestamp())
+        if start_date is not None:
+            params["start-date"] = midnight_timestamp(start_date)
+        if end_date is not None:
+            # SimpleFIN's end-date is exclusive, so end at the following midnight
+            params["end-date"] = midnight_timestamp(end_date + dt.timedelta(days=1))
         if pending:
             params["pending"] = 1
+        response = self.client.get("/accounts", params=params)
+        response.raise_for_status()
 
         # Include errors & holdings?
 
-        return self._get_account_set(params)
+        resp = response.json()
+
+        return resp
 
     @ensure_client_initialized
     def get_info(self):
