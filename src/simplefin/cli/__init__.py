@@ -7,6 +7,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # from datetime import date
 import click
+import keyring
+from keyring.errors import KeyringError, PasswordDeleteError
 from rich.cells import cell_len
 from rich.console import Console
 from rich.table import Table
@@ -15,6 +17,10 @@ from rich.text import Text
 from simplefin.client import SimpleFINClient
 
 DEFAULT_LOOKBACK_DAYS = 7
+
+ACCESS_URL_ENV_VAR = "SIMPLEFIN_ACCESS_URL"
+KEYRING_SERVICE = "simplefin-python"
+KEYRING_USERNAME = "access_url"
 
 
 def epoch_to_date(epoch: int, tz: dt.tzinfo | None = None) -> dt.date:
@@ -45,19 +51,62 @@ def cli():
     pass
 
 
+def load_access_url() -> str | None:
+    """Return the access URL from the environment, or else from the keychain."""
+    access_url = os.getenv(ACCESS_URL_ENV_VAR)
+    if access_url:
+        return access_url
+    try:
+        return keyring.get_password(KEYRING_SERVICE, KEYRING_USERNAME)
+    except KeyringError as e:
+        click.echo(f"Could not read the access URL from the keychain: {e}", err=True)
+        return None
+
+
 @cli.command()
-def setup() -> None:
+@click.option(
+    "--print",
+    "print_url",
+    is_flag=True,
+    help="Print the access URL instead of storing it in the keychain",
+)
+def setup(print_url: bool) -> None:
     setup_token = click.prompt("Please provide your setup token", type=str)
     access_url = SimpleFINClient.get_access_url(setup_token)
 
     console = Console()
+    if not print_url:
+        try:
+            keyring.set_password(KEYRING_SERVICE, KEYRING_USERNAME, access_url)
+        except KeyringError as e:
+            console.print(f"\nCould not store the access URL in the keychain: {e}")
+        else:
+            console.print("\nAccess URL stored in the keychain.")
+            return
+
+    # Setup tokens can only be claimed once, so this is the only chance to save it
     console.print(f"\nAccess URL: {access_url}\n")
     console.print(
-        "For security reasons we do not store the access_url on disk for you."
+        f"Store it securely and set {ACCESS_URL_ENV_VAR} to use it, "
+        "as setup tokens are not reusable."
     )
-    console.print(
-        "Please securely store for future usage of simplefin as setup tokens are not reusable."
-    )
+
+
+@cli.command()
+def logout() -> None:
+    """Remove the access URL from the keychain."""
+    try:
+        keyring.delete_password(KEYRING_SERVICE, KEYRING_USERNAME)
+    except PasswordDeleteError:
+        click.echo("No access URL is stored in the keychain.")
+    except KeyringError as e:
+        raise click.ClickException(
+            f"Could not remove the access URL from the keychain: {e}"
+        ) from None
+    else:
+        click.echo("Access URL removed from the keychain.")
+    if os.getenv(ACCESS_URL_ENV_VAR):
+        click.echo(f"{ACCESS_URL_ENV_VAR} is still set and will be used.")
 
 
 @cli.command()
@@ -68,7 +117,7 @@ def setup() -> None:
     help="Specify output format",
 )
 def accounts(format: str) -> None:
-    c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
+    c = SimpleFINClient(access_url=load_access_url())
     accounts = c.get_accounts()
 
     if format == "csv":
@@ -162,7 +211,7 @@ def transactions(
     if end is not None and end < start:
         raise click.UsageError("--end-date must not be before the start date")
 
-    c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
+    c = SimpleFINClient(access_url=load_access_url())
     resp = c.get_transactions(
         account_id, start_date=start, end_date=end, pending=pending, tz=tz
     )
@@ -244,7 +293,7 @@ def transactions(
     help="Specify output format",
 )
 def info(format: str) -> None:
-    c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
+    c = SimpleFINClient(access_url=load_access_url())
     info = c.get_info()
     if format == "json":
         click.echo(json.dumps(info, indent=4))
