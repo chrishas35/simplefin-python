@@ -28,10 +28,13 @@ class InvalidSetupTokenError(SimpleFINError):
     """Raised when a setup token is rejected while claiming an access URL."""
 
 
-def midnight_timestamp(date: dt.date) -> int:
-    """Return the Unix timestamp for midnight UTC at the start of a date."""
-    # UTC matches the dates the CLI displays, whatever the local time zone
-    return int(dt.datetime.combine(date, dt.time.min, tzinfo=dt.UTC).timestamp())
+def midnight_timestamp(date: dt.date, tz: dt.tzinfo | None = None) -> int:
+    """Return the Unix timestamp for midnight at the start of a date.
+
+    Midnight is in tz, or in the system time zone when tz is None. Either way,
+    the daylight saving offset in effect on that date applies.
+    """
+    return int(dt.datetime.combine(date, dt.time.min, tzinfo=tz).timestamp())
 
 
 def ensure_client_initialized(func):
@@ -130,11 +133,12 @@ class SimpleFINClient:
         start_date: dt.date | None = None,
         end_date: dt.date | None = None,
         pending: bool = False,
+        tz: dt.tzinfo | None = None,
     ):
         """Retrieve transactions for one account, or all accounts if the ID is None.
 
-        start_date and end_date are inclusive UTC dates. Omit them to use the
-        server's default range.
+        start_date and end_date are inclusive dates in tz, or in the system time
+        zone when tz is None. Omit them to use the server's default range.
         """
         if start_date is not None and end_date is not None and end_date < start_date:
             raise ValueError("end_date must not be before start_date")
@@ -143,10 +147,10 @@ class SimpleFINClient:
         if account_id is not None:
             params["account"] = account_id
         if start_date is not None:
-            params["start-date"] = midnight_timestamp(start_date)
+            params["start-date"] = midnight_timestamp(start_date, tz)
         if end_date is not None:
             # SimpleFIN's end-date is exclusive, so end at the following midnight
-            params["end-date"] = midnight_timestamp(end_date + dt.timedelta(days=1))
+            params["end-date"] = midnight_timestamp(end_date + dt.timedelta(days=1), tz)
         if pending:
             params["pending"] = 1
         response = self.client.get("/accounts", params=params)

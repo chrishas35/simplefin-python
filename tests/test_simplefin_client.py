@@ -1,6 +1,7 @@
 import base64
 import datetime as dt
 import json
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -102,11 +103,13 @@ def test_get_transactions(httpx_mock: pytest_httpx.HTTPXMock):
 
     httpx_mock.add_response(
         method="GET",
-        url=f"{access_url}/accounts?account={account_id}&start-date=1736380800&version=1",
+        url=f"{access_url}/accounts?account={account_id}&start-date=1736402400&version=1",
         json=transactions_response,
     )
 
-    resp = client.get_transactions(account_id, start_date=start_date)
+    resp = client.get_transactions(
+        account_id, start_date=start_date, tz=ZoneInfo("America/Chicago")
+    )
     assert len(resp["accounts"]) == 1
     assert len(resp["accounts"][0]["transactions"]) == 4
     assert type(resp["accounts"][0]["transactions"][0]["posted"]) is int
@@ -128,34 +131,66 @@ def test_get_transactions_for_all_accounts(httpx_mock: pytest_httpx.HTTPXMock):
     assert resp == {"errors": [], "accounts": []}
 
 
-def test_get_transactions_date_range(httpx_mock: pytest_httpx.HTTPXMock):
+@pytest.mark.parametrize(
+    "zone, start_date, end_date, start, end",
+    [
+        # end is local midnight after end_date, since end_date is inclusive
+        (
+            "America/Chicago",
+            dt.date(2025, 1, 1),
+            dt.date(2025, 1, 10),
+            1735711200,  # 2025-01-01T06:00:00Z
+            1736575200,  # 2025-01-11T06:00:00Z
+        ),
+        (
+            "Asia/Tokyo",
+            dt.date(2025, 1, 1),
+            dt.date(2025, 1, 10),
+            1735657200,  # 2024-12-31T15:00:00Z
+            1736521200,  # 2025-01-10T15:00:00Z
+        ),
+        # Chicago observes daylight saving time, so July is UTC-5
+        (
+            "America/Chicago",
+            dt.date(2025, 7, 1),
+            dt.date(2025, 7, 1),
+            1751346000,  # 2025-07-01T05:00:00Z
+            1751432400,  # 2025-07-02T05:00:00Z
+        ),
+    ],
+)
+def test_get_transactions_date_range(
+    httpx_mock: pytest_httpx.HTTPXMock,
+    zone: str,
+    start_date: dt.date,
+    end_date: dt.date,
+    start: int,
+    end: int,
+):
     access_url = "https://mock-simplefin/access"
     client = SimpleFINClient(access_url=access_url)
-    start = 1735689600  # 2025-01-01T00:00:00Z
-    # end_date is inclusive, so the request ends at the next midnight
-    end = 1736553600  # 2025-01-11T00:00:00Z
     httpx_mock.add_response(
         method="GET",
         url=f"{access_url}/accounts?start-date={start}&end-date={end}&version=1",
         json={"errors": [], "accounts": []},
     )
 
-    client.get_transactions(
-        start_date=dt.date(2025, 1, 1), end_date=dt.date(2025, 1, 10)
-    )
+    client.get_transactions(start_date=start_date, end_date=end_date, tz=ZoneInfo(zone))
 
 
 def test_get_transactions_end_date_only(httpx_mock: pytest_httpx.HTTPXMock):
     access_url = "https://mock-simplefin/access"
     client = SimpleFINClient(access_url=access_url)
-    end = 1736553600  # 2025-01-11T00:00:00Z
+    end = 1736575200  # 2025-01-11 midnight US Central
     httpx_mock.add_response(
         method="GET",
         url=f"{access_url}/accounts?account=Demo%20Savings&end-date={end}&version=1",
         json={"errors": [], "accounts": []},
     )
 
-    client.get_transactions("Demo Savings", end_date=dt.date(2025, 1, 10))
+    client.get_transactions(
+        "Demo Savings", end_date=dt.date(2025, 1, 10), tz=ZoneInfo("America/Chicago")
+    )
 
 
 def test_get_transactions_rejects_end_before_start():
