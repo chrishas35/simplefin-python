@@ -13,13 +13,18 @@ You will first need to get a setup token and convert it to an access URL.
 1. Create a new application connection in you SimpleFIN Bridge account.
 2. Copy the provided setup key to your clipboard.
 3. Run `simplefin setup` and paste the setup key from above.
-4. Securely store the provided Access URL as it is required for future calls.
 
-See [#1](https://github.com/chrishas35/simplefin-python/issues/1) for discussion on securely storing this in future releases.
+`simplefin setup` stores the Access URL in your system keychain (macOS
+Keychain, Windows Credential Locker, or a Secret Service such as GNOME Keyring
+on Linux). If no keychain is available, or you pass `--print`, it prints the
+Access URL instead. Store it securely, as setup tokens can only be used once.
+
+Run `simplefin logout` to remove the stored Access URL.
 
 ### Usage
 
-Your Access URL will need to be stored in an environment variable called `SIMPLEFIN_ACCESS_URL` for future CLI calls.
+Commands use the Access URL in the `SIMPLEFIN_ACCESS_URL` environment variable
+when it's set, and the one in your keychain otherwise.
 
 Use `simplefin accounts --format csv > accounts.csv` or
 `simplefin transactions ACCOUNT_ID --format csv > transactions.csv` for a header

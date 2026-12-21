@@ -3,16 +3,92 @@ import csv
 import datetime as dt
 import io
 import json
+from collections.abc import Iterator
 from zoneinfo import ZoneInfo
 
+import keyring
 import pytest
 import pytest_httpx
 from click.testing import CliRunner
+from keyring.backend import KeyringBackend
+from keyring.errors import NoKeyringError, PasswordDeleteError
 
-from simplefin.cli import DateTimeEncoder, cli
+from simplefin.cli import KEYRING_SERVICE, KEYRING_USERNAME, DateTimeEncoder, cli
 
 ACCESS_URL = "https://mock-simplefin/access"
 CENTRAL = ZoneInfo("America/Chicago")
+
+
+class MemoryKeyring(KeyringBackend):
+    def __init__(self) -> None:
+        super().__init__()
+        self.passwords: dict[tuple[str, str], str] = {}
+
+    def get_password(self, service: str, username: str) -> str | None:
+        return self.passwords.get((service, username))
+
+    def set_password(self, service: str, username: str, password: str) -> None:
+        self.passwords[(service, username)] = password
+
+    def delete_password(self, service: str, username: str) -> None:
+        try:
+            del self.passwords[(service, username)]
+        except KeyError:
+            raise PasswordDeleteError("not found") from None
+
+
+class LockedError(Exception):
+    """Like secretstorage's LockedException, which keyring doesn't wrap."""
+
+
+class FailingKeyring(KeyringBackend):
+    """Raises error from every call, like a missing or locked keychain."""
+
+    def __init__(self, error: Exception) -> None:
+        super().__init__()
+        self.error = error
+
+    def get_password(self, service: str, username: str) -> str | None:
+        raise self.error
+
+    def set_password(self, service: str, username: str, password: str) -> None:
+        raise self.error
+
+    def delete_password(self, service: str, username: str) -> None:
+        raise self.error
+
+
+class DenyingKeyring(MemoryKeyring):
+    """Refuses deletion with PasswordDeleteError, as macOS does."""
+
+    def delete_password(self, service: str, username: str) -> None:
+        raise PasswordDeleteError("denied")
+
+
+class LockedDenyingKeyring(DenyingKeyring):
+    """Refuses deletion and can't be read either."""
+
+    def get_password(self, service: str, username: str) -> str | None:
+        raise LockedError("locked")
+
+
+@pytest.fixture(autouse=True)
+def memory_keyring() -> Iterator[MemoryKeyring]:
+    """Keep tests away from the real keychain."""
+    previous = keyring.get_keyring()
+    backend = MemoryKeyring()
+    keyring.set_keyring(backend)
+    yield backend
+    keyring.set_keyring(previous)
+
+
+@pytest.fixture(
+    params=[NoKeyringError("no backend"), LockedError("locked")],
+    ids=["no-keyring", "locked"],
+)
+def failing_keyring(request: pytest.FixtureRequest) -> None:
+    # memory_keyring restores the original backend afterwards
+    keyring.set_keyring(FailingKeyring(request.param))
 
 
 @pytest.fixture
@@ -36,15 +112,191 @@ def transactions_url(
     return f"{ACCESS_URL}/accounts?account={account_id}&start-date={start}&version=1"
 
 
-def test_setup(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
+def mock_claim(httpx_mock: pytest_httpx.HTTPXMock) -> str:
+    """Mock claiming the access URL, and return the setup token that claims it."""
     claim_url = "https://mock-simplefin/claim"
-    setup_token = base64.b64encode(claim_url.encode("utf-8")).decode("utf-8")
     httpx_mock.add_response(method="POST", url=claim_url, text=ACCESS_URL)
+    return base64.b64encode(claim_url.encode("utf-8")).decode("utf-8")
+
+
+def test_setup_stores_access_url(
+    runner: CliRunner,
+    httpx_mock: pytest_httpx.HTTPXMock,
+    memory_keyring: MemoryKeyring,
+):
+    setup_token = mock_claim(httpx_mock)
 
     result = runner.invoke(cli, ["setup"], input=f"{setup_token}\n")
 
     assert result.exit_code == 0
+    assert "Access URL stored in the keychain." in result.output
+    assert ACCESS_URL not in result.output
+    assert memory_keyring.passwords == {(KEYRING_SERVICE, KEYRING_USERNAME): ACCESS_URL}
+
+
+def test_setup_print(
+    runner: CliRunner,
+    httpx_mock: pytest_httpx.HTTPXMock,
+    memory_keyring: MemoryKeyring,
+):
+    setup_token = mock_claim(httpx_mock)
+
+    result = runner.invoke(cli, ["setup", "--print"], input=f"{setup_token}\n")
+
+    assert result.exit_code == 0
     assert f"Access URL: {ACCESS_URL}" in result.output
+    assert memory_keyring.passwords == {}
+
+
+@pytest.mark.usefixtures("failing_keyring")
+def test_setup_prints_when_keychain_unavailable(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
+):
+    setup_token = mock_claim(httpx_mock)
+
+    result = runner.invoke(cli, ["setup"], input=f"{setup_token}\n")
+
+    assert result.exit_code == 0
+    assert "Could not store the access URL in the keychain" in result.output
+    assert f"Access URL: {ACCESS_URL}" in result.output
+
+
+def test_logout(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch, memory_keyring: MemoryKeyring
+):
+    monkeypatch.delenv("SIMPLEFIN_ACCESS_URL")
+    memory_keyring.passwords[(KEYRING_SERVICE, KEYRING_USERNAME)] = ACCESS_URL
+
+    result = runner.invoke(cli, ["logout"])
+
+    assert result.exit_code == 0
+    assert result.output == "Access URL removed from the keychain.\n"
+    assert memory_keyring.passwords == {}
+
+
+def test_logout_when_nothing_stored(runner: CliRunner, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("SIMPLEFIN_ACCESS_URL")
+
+    result = runner.invoke(cli, ["logout"])
+
+    assert result.exit_code == 0
+    assert result.output == "No access URL is stored in the keychain.\n"
+
+
+def test_logout_notes_env_var(runner: CliRunner):
+    result = runner.invoke(cli, ["logout"])
+
+    assert result.exit_code == 0
+    assert "SIMPLEFIN_ACCESS_URL is still set and will be used." in result.output
+
+
+@pytest.mark.usefixtures("failing_keyring")
+def test_logout_when_keychain_unavailable(runner: CliRunner):
+    result = runner.invoke(cli, ["logout"])
+
+    assert result.exit_code == 1
+    assert "Could not remove the access URL from the keychain" in result.output
+
+
+def test_logout_when_deletion_refused(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.delenv("SIMPLEFIN_ACCESS_URL")
+    backend = DenyingKeyring()
+    backend.passwords[(KEYRING_SERVICE, KEYRING_USERNAME)] = ACCESS_URL
+    keyring.set_keyring(backend)
+
+    result = runner.invoke(cli, ["logout"])
+
+    assert result.exit_code == 1
+    assert "Could not remove the access URL from the keychain" in result.output
+
+
+def test_logout_when_deletion_refused_and_nothing_stored(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.delenv("SIMPLEFIN_ACCESS_URL")
+    keyring.set_keyring(DenyingKeyring())
+
+    result = runner.invoke(cli, ["logout"])
+
+    assert result.exit_code == 0
+    assert result.output == "No access URL is stored in the keychain.\n"
+
+
+def test_logout_when_deletion_refused_and_keychain_unreadable(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.delenv("SIMPLEFIN_ACCESS_URL")
+    keyring.set_keyring(LockedDenyingKeyring())
+
+    result = runner.invoke(cli, ["logout"])
+
+    assert result.exit_code == 1
+    assert "Could not remove the access URL from the keychain" in result.output
+
+
+def test_access_url_from_keychain(
+    runner: CliRunner,
+    monkeypatch: pytest.MonkeyPatch,
+    httpx_mock: pytest_httpx.HTTPXMock,
+    memory_keyring: MemoryKeyring,
+):
+    monkeypatch.delenv("SIMPLEFIN_ACCESS_URL")
+    keychain_url = "https://mock-simplefin/keychain"
+    memory_keyring.passwords[(KEYRING_SERVICE, KEYRING_USERNAME)] = keychain_url
+    httpx_mock.add_response(
+        method="GET", url=f"{keychain_url}/info", json=load_fixture("info")
+    )
+
+    result = runner.invoke(cli, ["info"])
+
+    assert result.exit_code == 0
+
+
+def test_env_var_takes_precedence_over_keychain(
+    runner: CliRunner,
+    httpx_mock: pytest_httpx.HTTPXMock,
+    memory_keyring: MemoryKeyring,
+):
+    memory_keyring.passwords[(KEYRING_SERVICE, KEYRING_USERNAME)] = (
+        "https://mock-simplefin/keychain"
+    )
+    httpx_mock.add_response(
+        method="GET", url=f"{ACCESS_URL}/info", json=load_fixture("info")
+    )
+
+    result = runner.invoke(cli, ["info"])
+
+    assert result.exit_code == 0
+
+
+@pytest.mark.usefixtures("failing_keyring")
+def test_access_url_when_keychain_unavailable(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.delenv("SIMPLEFIN_ACCESS_URL")
+
+    result = runner.invoke(cli, ["info"])
+
+    assert result.exit_code == 1
+    assert "Could not read the access URL from the keychain" in result.stderr
+    assert "No access URL found" in result.stderr
+
+
+@pytest.mark.parametrize("command", ["accounts", "transactions", "info"])
+def test_access_url_missing(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch, command: str
+):
+    monkeypatch.delenv("SIMPLEFIN_ACCESS_URL")
+
+    result = runner.invoke(cli, [command])
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        "Error: No access URL found. "
+        "Run `simplefin setup`, or set SIMPLEFIN_ACCESS_URL.\n"
+    )
 
 
 def test_accounts_table(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
