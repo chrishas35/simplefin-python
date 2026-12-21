@@ -102,9 +102,12 @@ cog.out(
 ```
 <!-- [[[end]]] -->
 
-#### Get transactions for an account
+#### Get transactions
 
-`simplefin transactions ACCOUNT_ID [--format FORMAT] [--lookback-days INTEGER]`
+`simplefin transactions [ACCOUNT_ID] [--format FORMAT] [--lookback-days INTEGER]`
+
+Omit `ACCOUNT_ID` to retrieve transactions for all accounts in one request.
+For the Python client, pass `None` as the first argument to `get_transactions`.
 
 <!-- [[[cog
 import cog

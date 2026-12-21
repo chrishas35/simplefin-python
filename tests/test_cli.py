@@ -103,6 +103,41 @@ def test_transactions_json(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock
     assert json.loads(result.output) == transactions_response
 
 
+@pytest.mark.parametrize("format", ["table", "json"])
+def test_transactions_for_all_accounts(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock, format: str
+):
+    start_date = dt.date.today() - dt.timedelta(days=7)
+    start = int(dt.datetime.combine(start_date, dt.time.min).timestamp())
+    response = {
+        "errors": [],
+        "accounts": [
+            {
+                "id": account_id,
+                "transactions": [
+                    {"posted": 1736496000, "payee": payee, "amount": "-5.00"}
+                ],
+            }
+            for account_id, payee in [("Savings", "Bakery"), ("Checking", "Grocer")]
+        ],
+    }
+    httpx_mock.add_response(
+        method="GET", url=f"{ACCESS_URL}/accounts?start-date={start}", json=response
+    )
+
+    result = runner.invoke(cli, ["transactions", "--format", format])
+
+    assert result.exit_code == 0
+    assert len(httpx_mock.get_requests()) == 1
+    if format == "json":
+        assert json.loads(result.stdout) == response
+    else:
+        assert "Transactions for Savings" in result.stdout
+        assert "Transactions for Checking" in result.stdout
+        assert "Bakery" in result.stdout
+        assert "Grocer" in result.stdout
+
+
 def test_transactions_none_found(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     httpx_mock.add_response(
         method="GET",

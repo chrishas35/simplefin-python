@@ -77,7 +77,7 @@ def accounts(format: str) -> None:
 
 # TODO: Add date range option
 @cli.command()
-@click.argument("account_id", type=str)
+@click.argument("account_id", type=str, required=False)
 @click.option(
     "lookback_days",
     "--lookback-days",
@@ -91,7 +91,7 @@ def accounts(format: str) -> None:
     default="table",
     help="Specify output format",
 )
-def transactions(account_id: str, format: str, lookback_days: int) -> None:
+def transactions(account_id: str | None, format: str, lookback_days: int) -> None:
     c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
     start_dt = dt.date.today() - dt.timedelta(days=lookback_days)
     resp = c.get_transactions(account_id, start_dt)
@@ -105,19 +105,20 @@ def transactions(account_id: str, format: str, lookback_days: int) -> None:
             console.print("No transactions found")
             return
 
-        table = Table(title=f"Transactions for {account_id}")
-        table.add_column("Date")
-        table.add_column("Payee")
-        table.add_column("Amount")
+        for account in resp["accounts"]:
+            table = Table(title=f"Transactions for {account['id']}")
+            table.add_column("Date")
+            table.add_column("Payee")
+            table.add_column("Amount")
 
-        for txn in resp["accounts"][0]["transactions"]:
-            table.add_row(
-                epoch_to_datetime(txn["posted"]).strftime("%d %b %Y"),
-                txn["payee"],
-                str(txn["amount"]),
-            )
+            for txn in account["transactions"]:
+                table.add_row(
+                    epoch_to_datetime(txn["posted"]).strftime("%d %b %Y"),
+                    txn["payee"],
+                    str(txn["amount"]),
+                )
 
-        console.print(table)
+            console.print(table)
 
 
 @cli.command()

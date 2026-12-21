@@ -70,12 +70,14 @@ class SimpleFINClient:
         return accounts[0] if accounts else None
 
     @ensure_client_initialized
-    def get_transactions(self, account_id: str, start_date: dt.date):
+    def get_transactions(self, account_id: str | None, start_date: dt.date):
+        """Retrieve transactions for one account, or all accounts if the ID is None."""
         start_dt = dt.datetime.combine(start_date, dt.datetime.min.time())
-        response = self.client.get(
-            "/accounts",
-            params={"account": account_id, "start-date": int(start_dt.timestamp())},
-        )
+        params: dict[str, str | int] = {}
+        if account_id is not None:
+            params["account"] = account_id
+        params["start-date"] = int(start_dt.timestamp())
+        response = self.client.get("/accounts", params=params)
         response.raise_for_status()
 
         # Include errors & holdings?
