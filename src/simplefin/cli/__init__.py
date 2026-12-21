@@ -121,10 +121,19 @@ def transactions(account_id: str, format: str, lookback_days: int) -> None:
 
 
 @cli.command()
-def info() -> None:
+@click.option(
+    "--format",
+    type=click.Choice(["json", "table"], case_sensitive=False),
+    default="table",
+    help="Specify output format",
+)
+def info(format: str) -> None:
     c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
     info = c.get_info()
-    pprint(info)
+    if format == "json":
+        click.echo(json.dumps(info, indent=4))
+    else:
+        pprint(info)
 
 
 if __name__ == "__main__":

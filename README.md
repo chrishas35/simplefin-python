@@ -204,3 +204,11 @@ cog.out(
 }
 ```
 <!-- [[[end]]] -->
+
+
+#### Get server information
+
+`simplefin info [--format json|table]`
+
+The default displays server information for reading in a terminal. Use
+`simplefin info --format json` to consume the response in a script.
