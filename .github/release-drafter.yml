@@ -35,17 +35,16 @@ categories:
     when:
       label: "documentation"
   # Collapsed sections go last, so the expanded ones read first
-  - title: "Dependency Updates"
-    exclusive: true
-    semver-increment: "patch"
-    collapse-after: 0
-    when:
-      label: "dependencies"
   - title: "Build System & CI/CD"
     semver-increment: "patch"
     collapse-after: 0
     when:
       label: "build"
+  - title: "Dependency Updates"
+    semver-increment: "patch"
+    collapse-after: 0
+    when:
+      label: "dependencies"
   # Bumps the minor version without adding a release-notes section,
   # e.g. for PRs that raise a runtime dependency minimum
   - type: "version-resolver"
