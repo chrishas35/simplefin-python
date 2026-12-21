@@ -9,6 +9,13 @@ on:
 
 permissions: {}
 
+# Supersede older PR runs. The group is prefixed rather than using
+# github.workflow, which resolves to the caller's name under workflow_call and
+# would collide with publish.yaml's own group.
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
     name: Run Tests (${{ matrix.python-version }})
