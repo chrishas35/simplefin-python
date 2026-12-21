@@ -1,7 +1,7 @@
 [project]
 dynamic=["version"]
 name = "simplefin"
-description = "Add your description here"
+description = "Python client library and command-line interface for the SimpleFIN Bridge API"
 readme = "README.md"
 authors = [
     { name = "Chris Hasenpflug", email = "git@chris.hasenpflug.net" }
@@ -36,6 +36,10 @@ raw-options = { local_scheme = "no-local-version" }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/simplefin"]
+
+# Ship only the package and its tests; repo tooling stays out of the sdist
+[tool.hatch.build.targets.sdist]
+include = ["src/simplefin", "tests"]
 
 [tool.pytest]
 minversion = "9.0"

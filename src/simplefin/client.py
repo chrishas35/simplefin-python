@@ -2,10 +2,14 @@ import datetime as dt
 import logging
 from base64 import b64decode
 from functools import wraps
+from types import TracebackType
+from typing import Self
 
 import httpx
 
 logger = logging.getLogger(__name__)
+
+DEFAULT_TIMEOUT = 30
 
 
 class SimpleFINError(Exception):
@@ -39,12 +43,44 @@ class SimpleFINClient:
         access_url: str | None = None,
         http_client: httpx.Client | None = None,
     ):
-        self.client = http_client or httpx.Client(base_url=access_url or "", timeout=30)
+        if http_client is None:
+            # Keep the access URL's credentials out of request URLs, so they
+            # can't leak into exception messages, tracebacks, or logs
+            url = httpx.URL(access_url or "")
+            auth = httpx.BasicAuth(url.username, url.password) if url.username else None
+            self.client = httpx.Client(
+                base_url=url.copy_with(userinfo=b""),
+                auth=auth,
+                timeout=DEFAULT_TIMEOUT,
+            )
+            self._owns_client = True
+        else:
+            self.client = http_client
+            self._owns_client = False
+
+    def close(self) -> None:
+        """Close the HTTP client if this instance created it."""
+        if self._owns_client:
+            self.client.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
 
     @staticmethod
-    def get_access_url(setup_token: str):
+    def get_access_url(setup_token: str, *, http_client: httpx.Client | None = None):
         claim_url = b64decode(setup_token).decode("utf-8")
-        response = httpx.post(claim_url)
+        if http_client is None:
+            response = httpx.post(claim_url, timeout=DEFAULT_TIMEOUT)
+        else:
+            response = http_client.post(claim_url)
 
         if response.status_code == 403:
             raise InvalidSetupTokenError("Invalid setup token")
@@ -70,13 +106,21 @@ class SimpleFINClient:
         return accounts[0] if accounts else None
 
     @ensure_client_initialized
-    def get_transactions(self, account_id: str | None, start_date: dt.date):
+    def get_transactions(
+        self,
+        account_id: str | None = None,
+        start_date: dt.date | None = None,
+        pending: bool = False,
+    ):
         """Retrieve transactions for one account, or all accounts if the ID is None."""
-        start_dt = dt.datetime.combine(start_date, dt.datetime.min.time())
         params: dict[str, str | int] = {}
         if account_id is not None:
             params["account"] = account_id
-        params["start-date"] = int(start_dt.timestamp())
+        if start_date is not None:
+            start_dt = dt.datetime.combine(start_date, dt.datetime.min.time())
+            params["start-date"] = int(start_dt.timestamp())
+        if pending:
+            params["pending"] = 1
         response = self.client.get("/accounts", params=params)
         response.raise_for_status()
 
