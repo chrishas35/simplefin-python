@@ -3,18 +3,34 @@ import datetime as dt
 import json
 import os
 import sys
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # from datetime import date
 import click
+from rich.cells import cell_len
 from rich.console import Console
-from rich.pretty import pprint
 from rich.table import Table
+from rich.text import Text
 
 from simplefin.client import SimpleFINClient
 
+DEFAULT_LOOKBACK_DAYS = 7
 
-def epoch_to_datetime(epoch: int) -> dt.datetime:
-    return dt.datetime.fromtimestamp(epoch, tz=dt.UTC)
+
+def epoch_to_date(epoch: int, tz: dt.tzinfo | None = None) -> dt.date:
+    """Return the date of a Unix timestamp in tz, or in the system time zone."""
+    return dt.datetime.fromtimestamp(epoch, tz).date()
+
+
+def parse_timezone(
+    ctx: click.Context, param: click.Parameter, value: str | None
+) -> ZoneInfo | None:
+    if value is None:
+        return None
+    try:
+        return ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise click.BadParameter(f"unknown time zone {value!r}") from None
 
 
 class DateTimeEncoder(json.JSONEncoder):
@@ -90,15 +106,26 @@ def accounts(format: str) -> None:
         console.print(table)
 
 
-# TODO: Add date range option
 @cli.command()
-@click.argument("account_id", type=str)
+@click.argument("account_id", type=str, required=False)
 @click.option(
     "lookback_days",
     "--lookback-days",
-    type=int,
-    default=7,
-    help="Number of days to look back for transactions",
+    type=click.IntRange(min=0),
+    help="Number of days before the end date (or today) to include "
+    f"[default: {DEFAULT_LOOKBACK_DAYS}]",
+)
+@click.option(
+    "--start-date",
+    type=click.DateTime(formats=["%Y-%m-%d"]),
+    metavar="YYYY-MM-DD",
+    help="First day of transactions to include",
+)
+@click.option(
+    "--end-date",
+    type=click.DateTime(formats=["%Y-%m-%d"]),
+    metavar="YYYY-MM-DD",
+    help="Last day of transactions to include",
 )
 @click.option(
     "--format",
@@ -106,10 +133,40 @@ def accounts(format: str) -> None:
     default="table",
     help="Specify output format",
 )
-def transactions(account_id: str, format: str, lookback_days: int) -> None:
+@click.option("--pending", is_flag=True, help="Include pending transactions")
+@click.option(
+    "--timezone",
+    "tz",
+    callback=parse_timezone,
+    metavar="NAME",
+    help="Time zone for dates, such as America/Chicago [default: the system time zone]",
+)
+def transactions(
+    account_id: str | None,
+    format: str,
+    lookback_days: int | None,
+    start_date: dt.datetime | None,
+    end_date: dt.datetime | None,
+    pending: bool,
+    tz: ZoneInfo | None,
+) -> None:
+    if start_date is not None and lookback_days is not None:
+        raise click.UsageError("Use --start-date or --lookback-days, not both")
+    end = end_date.date() if end_date is not None else None
+    if start_date is not None:
+        start = start_date.date()
+    else:
+        days = DEFAULT_LOOKBACK_DAYS if lookback_days is None else lookback_days
+        # Look back from the end date when there is one, otherwise from today
+        anchor = end if end is not None else dt.datetime.now(tz).date()
+        start = anchor - dt.timedelta(days=days)
+    if end is not None and end < start:
+        raise click.UsageError("--end-date must not be before the start date")
+
     c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
-    start_dt = dt.date.today() - dt.timedelta(days=lookback_days)
-    resp = c.get_transactions(account_id, start_dt)
+    resp = c.get_transactions(
+        account_id, start_date=start, end_date=end, pending=pending, tz=tz
+    )
 
     console = Console()
 
@@ -144,30 +201,65 @@ def transactions(account_id: str, format: str, lookback_days: int) -> None:
     elif format == "json":
         console.print(json.dumps(resp, indent=4))
     else:
-        if len(resp["accounts"]) == 0:
+        # Transactions are optional on an account, and empty accounts get no table
+        accounts = [a for a in resp["accounts"] if a.get("transactions")]
+        if not accounts:
             console.print("No transactions found")
             return
 
-        table = Table(title=f"Transactions for {account_id}")
-        table.add_column("Date")
-        table.add_column("Payee")
-        table.add_column("Amount")
-
-        for txn in resp["accounts"][0]["transactions"]:
-            table.add_row(
-                epoch_to_datetime(txn["posted"]).strftime("%d %b %Y"),
-                txn["payee"],
-                str(txn["amount"]),
+        for account in accounts:
+            name_line = f"Transactions for {account['name']}"
+            id_line = f"Account ID: {account['id']}"
+            # Rich wraps a title to the table's width, so widen narrow tables to
+            # fit it, with two columns of margin on each side
+            table = Table(
+                title=Text.assemble(f"{name_line}\n", (id_line, "dim")),
+                min_width=max(cell_len(name_line), cell_len(id_line)) + 4,
             )
+            table.add_column("Date")
+            table.add_column("Payee")
+            table.add_column("Amount")
 
-        console.print(table)
+            for txn in account["transactions"]:
+                posted = txn["posted"]
+                # SimpleFIN Bridge filters date ranges on transacted_at, which
+                # is also the date a bank statement shows, so prefer it
+                date = (
+                    "Pending"
+                    if txn.get("pending") is True or posted == 0
+                    else epoch_to_date(txn.get("transacted_at") or posted, tz).strftime(
+                        "%d %b %Y"
+                    )
+                )
+                table.add_row(date, txn["payee"], str(txn["amount"]))
+
+            console.print(table)
 
 
 @cli.command()
-def info() -> None:
+@click.option(
+    "--format",
+    type=click.Choice(["json", "table"], case_sensitive=False),
+    default="table",
+    help="Specify output format",
+)
+def info(format: str) -> None:
     c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
     info = c.get_info()
-    pprint(info)
+    if format == "json":
+        click.echo(json.dumps(info, indent=4))
+    else:
+        table = Table(title="SimpleFIN Info")
+        table.add_column("Field")
+        table.add_column("Value")
+
+        for field, value in info.items():
+            if isinstance(value, list):
+                value = ", ".join(str(v) for v in value)
+            table.add_row(field, str(value))
+
+        console = Console()
+        console.print(table)
 
 
 if __name__ == "__main__":

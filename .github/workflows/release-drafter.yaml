@@ -6,11 +6,20 @@ on:
       - main
   workflow_dispatch:
 
+# Jobs get only the permissions they declare
+permissions: {}
+
+# Only the newest push needs to update the draft
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   update_release_draft:
+    name: Update Release Draft
     permissions:
-      contents: write
-      pull-requests: read
+      contents: write # create and update the draft release
+      pull-requests: read # read merged PR labels for categories and version
     runs-on: ubuntu-26.04
     steps:
       - uses: release-drafter/release-drafter@v8.0.0
