@@ -1,0 +1,26 @@
+name: Check PR
+
+on:
+  pull_request:
+    # labeled/unlabeled re-check after labels change, including Autolabeler's
+    types:
+      [opened, edited, synchronize, reopened, labeled, unlabeled, ready_for_review]
+
+# Jobs get only the permissions they declare
+permissions: {}
+
+# A label change supersedes the check it raced with
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check-pr:
+    name: Check Release Notes Label
+    permissions:
+      contents: read # read .github/release-drafter.yml from base and PR head
+    runs-on: ubuntu-26.04
+    steps:
+      # Fails unless a label puts the PR in a release-notes category (or
+      # skip-changelog excludes it), and validates release-drafter.yml
+      - uses: release-drafter/release-drafter/check-pr@v8.0.0
