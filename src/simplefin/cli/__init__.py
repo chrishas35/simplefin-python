@@ -70,8 +70,7 @@ def accounts(format: str) -> None:
     accounts = c.get_accounts()
 
     if format == "json":
-        console = Console()
-        console.print(json.dumps(accounts, indent=4, cls=DateTimeEncoder))
+        click.echo(json.dumps(accounts, indent=4, cls=DateTimeEncoder))
     else:
         table = Table(title="SimpleFIN Accounts")
         table.add_column("Institution")
@@ -153,11 +152,10 @@ def transactions(
         account_id, start_date=start, end_date=end, pending=pending, tz=tz
     )
 
-    console = Console()
-
     if format == "json":
-        console.print(json.dumps(resp, indent=4))
+        click.echo(json.dumps(resp, indent=4))
     else:
+        console = Console()
         # Transactions are optional on an account, and empty accounts get no table
         accounts = [a for a in resp["accounts"] if a.get("transactions")]
         if not accounts:
