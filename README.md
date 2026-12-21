@@ -104,7 +104,10 @@ cog.out(
 
 #### Get transactions for an account
 
-`simplefin transactions ACCOUNT_ID [--format FORMAT] [--lookback-days INTEGER]`
+`simplefin transactions ACCOUNT_ID [--format FORMAT] [--lookback-days INTEGER] [--pending]`
+
+Use `--pending` to include pending transactions when the server supports them.
+The table displays `Pending` in place of a posting date for those rows.
 
 <!-- [[[cog
 import cog

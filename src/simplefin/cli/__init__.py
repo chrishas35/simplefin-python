@@ -91,10 +91,13 @@ def accounts(format: str) -> None:
     default="table",
     help="Specify output format",
 )
-def transactions(account_id: str, format: str, lookback_days: int) -> None:
+@click.option("--pending", is_flag=True, help="Include pending transactions")
+def transactions(
+    account_id: str, format: str, lookback_days: int, pending: bool
+) -> None:
     c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
     start_dt = dt.date.today() - dt.timedelta(days=lookback_days)
-    resp = c.get_transactions(account_id, start_dt)
+    resp = c.get_transactions(account_id, start_dt, pending=pending)
 
     console = Console()
 
@@ -111,11 +114,13 @@ def transactions(account_id: str, format: str, lookback_days: int) -> None:
         table.add_column("Amount")
 
         for txn in resp["accounts"][0]["transactions"]:
-            table.add_row(
-                epoch_to_datetime(txn["posted"]).strftime("%d %b %Y"),
-                txn["payee"],
-                str(txn["amount"]),
+            posted = txn["posted"]
+            date = (
+                "Pending"
+                if txn.get("pending") is True or posted == 0
+                else epoch_to_datetime(posted).strftime("%d %b %Y")
             )
+            table.add_row(date, txn["payee"], str(txn["amount"]))
 
         console.print(table)
 
