@@ -11,6 +11,10 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 30
 
+# The server picks the protocol version when a request doesn't name one, and
+# version 2 changes the response shape, so ask for the version 1 shape we parse
+PROTOCOL_VERSION = 1
+
 
 class SimpleFINError(Exception):
     """Base class for errors raised by the SimpleFIN client."""
@@ -98,14 +102,21 @@ class SimpleFINClient:
 
     @ensure_client_initialized
     def get_accounts(self):
-        response = self.client.get("/accounts", params={"balances-only": 1})
+        response = self.client.get(
+            "/accounts", params={"balances-only": 1, "version": PROTOCOL_VERSION}
+        )
         response.raise_for_status()
         return response.json()["accounts"]
 
     @ensure_client_initialized
     def get_account(self, account_id: str):
         response = self.client.get(
-            "/accounts", params={"account": account_id, "balances-only": 1}
+            "/accounts",
+            params={
+                "account": account_id,
+                "balances-only": 1,
+                "version": PROTOCOL_VERSION,
+            },
         )
         response.raise_for_status()
         accounts = response.json()["accounts"]
@@ -128,7 +139,7 @@ class SimpleFINClient:
         if start_date is not None and end_date is not None and end_date < start_date:
             raise ValueError("end_date must not be before start_date")
 
-        params: dict[str, str | int] = {}
+        params: dict[str, str | int] = {"version": PROTOCOL_VERSION}
         if account_id is not None:
             params["account"] = account_id
         if start_date is not None:

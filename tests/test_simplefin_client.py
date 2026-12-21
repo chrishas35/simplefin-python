@@ -64,7 +64,7 @@ def test_get_accounts(httpx_mock: pytest_httpx.HTTPXMock):
 
     httpx_mock.add_response(
         method="GET",
-        url=f"{access_url}/accounts?balances-only=1",
+        url=f"{access_url}/accounts?balances-only=1&version=1",
         json=accounts_response,
     )
 
@@ -83,7 +83,7 @@ def test_get_account(httpx_mock: pytest_httpx.HTTPXMock):
 
     httpx_mock.add_response(
         method="GET",
-        url=f"{access_url}/accounts?account={account_id}&balances-only=1",
+        url=f"{access_url}/accounts?account={account_id}&balances-only=1&version=1",
         json=account_response,
     )
 
@@ -102,7 +102,7 @@ def test_get_transactions(httpx_mock: pytest_httpx.HTTPXMock):
 
     httpx_mock.add_response(
         method="GET",
-        url=f"{access_url}/accounts?account={account_id}&start-date=1736380800",
+        url=f"{access_url}/accounts?account={account_id}&start-date=1736380800&version=1",
         json=transactions_response,
     )
 
@@ -119,7 +119,7 @@ def test_get_transactions_for_all_accounts(httpx_mock: pytest_httpx.HTTPXMock):
     client = SimpleFINClient(access_url=access_url)
     httpx_mock.add_response(
         method="GET",
-        url=f"{access_url}/accounts",
+        url=f"{access_url}/accounts?version=1",
         json={"errors": [], "accounts": []},
     )
 
@@ -136,7 +136,7 @@ def test_get_transactions_date_range(httpx_mock: pytest_httpx.HTTPXMock):
     end = 1736553600  # 2025-01-11T00:00:00Z
     httpx_mock.add_response(
         method="GET",
-        url=f"{access_url}/accounts?start-date={start}&end-date={end}",
+        url=f"{access_url}/accounts?start-date={start}&end-date={end}&version=1",
         json={"errors": [], "accounts": []},
     )
 
@@ -151,7 +151,7 @@ def test_get_transactions_end_date_only(httpx_mock: pytest_httpx.HTTPXMock):
     end = 1736553600  # 2025-01-11T00:00:00Z
     httpx_mock.add_response(
         method="GET",
-        url=f"{access_url}/accounts?account=Demo%20Savings&end-date={end}",
+        url=f"{access_url}/accounts?account=Demo%20Savings&end-date={end}&version=1",
         json={"errors": [], "accounts": []},
     )
 
