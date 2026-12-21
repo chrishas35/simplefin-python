@@ -122,7 +122,7 @@ cog.out(
 
 #### Get transactions
 
-`simplefin transactions [ACCOUNT_ID] [--format FORMAT] [--lookback-days INTEGER | --start-date YYYY-MM-DD] [--end-date YYYY-MM-DD] [--pending]`
+`simplefin transactions [ACCOUNT_ID] [--format FORMAT] [--lookback-days INTEGER | --start-date YYYY-MM-DD] [--end-date YYYY-MM-DD] [--timezone NAME] [--pending]`
 
 Pass an account ID for one account, or omit it to get transactions for all
 accounts in one request.
@@ -132,9 +132,9 @@ By default, transactions from the last 7 days are returned. Use
 specific range. With `--end-date` alone, `--lookback-days` counts back from
 that date instead of today. Both dates are included.
 
-Dates use your system's time zone, both in the options and in the table. Set
-the `TZ` environment variable to use another, for example
-`TZ=Europe/London simplefin transactions`. SimpleFIN Bridge selects
+Dates use your system's time zone, both in the options and in the table. Use
+`--timezone` to choose another, for example `--timezone Europe/London`.
+SimpleFIN Bridge selects
 transactions by when they happened (`transacted_at`), not when they posted, so
 the table shows that date when it's available and the posting date otherwise.
 SimpleFIN Bridge limits each request to 90 days and caps longer ranges.

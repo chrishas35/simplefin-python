@@ -1,7 +1,7 @@
 import base64
 import datetime as dt
 import json
-from collections.abc import Callable
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -107,7 +107,9 @@ def test_get_transactions(httpx_mock: pytest_httpx.HTTPXMock):
         json=transactions_response,
     )
 
-    resp = client.get_transactions(account_id, start_date=start_date)
+    resp = client.get_transactions(
+        account_id, start_date=start_date, tz=ZoneInfo("America/Chicago")
+    )
     assert len(resp["accounts"]) == 1
     assert len(resp["accounts"][0]["transactions"]) == 4
     assert type(resp["accounts"][0]["transactions"][0]["posted"]) is int
@@ -159,14 +161,12 @@ def test_get_transactions_for_all_accounts(httpx_mock: pytest_httpx.HTTPXMock):
 )
 def test_get_transactions_date_range(
     httpx_mock: pytest_httpx.HTTPXMock,
-    set_time_zone: Callable[[str], None],
     zone: str,
     start_date: dt.date,
     end_date: dt.date,
     start: int,
     end: int,
 ):
-    set_time_zone(zone)
     access_url = "https://mock-simplefin/access"
     client = SimpleFINClient(access_url=access_url)
     httpx_mock.add_response(
@@ -175,20 +175,22 @@ def test_get_transactions_date_range(
         json={"errors": [], "accounts": []},
     )
 
-    client.get_transactions(start_date=start_date, end_date=end_date)
+    client.get_transactions(start_date=start_date, end_date=end_date, tz=ZoneInfo(zone))
 
 
 def test_get_transactions_end_date_only(httpx_mock: pytest_httpx.HTTPXMock):
     access_url = "https://mock-simplefin/access"
     client = SimpleFINClient(access_url=access_url)
-    end = 1736575200  # 2025-01-11 local midnight, US Central
+    end = 1736575200  # 2025-01-11 midnight US Central
     httpx_mock.add_response(
         method="GET",
         url=f"{access_url}/accounts?account=Demo%20Savings&end-date={end}&version=1",
         json={"errors": [], "accounts": []},
     )
 
-    client.get_transactions("Demo Savings", end_date=dt.date(2025, 1, 10))
+    client.get_transactions(
+        "Demo Savings", end_date=dt.date(2025, 1, 10), tz=ZoneInfo("America/Chicago")
+    )
 
 
 def test_get_transactions_rejects_end_before_start():

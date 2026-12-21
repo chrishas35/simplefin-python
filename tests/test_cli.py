@@ -1,7 +1,7 @@
 import base64
 import datetime as dt
 import json
-from collections.abc import Callable
+from zoneinfo import ZoneInfo
 
 import pytest
 import pytest_httpx
@@ -10,6 +10,7 @@ from click.testing import CliRunner
 from simplefin.cli import DateTimeEncoder, cli
 
 ACCESS_URL = "https://mock-simplefin/access"
+CENTRAL = ZoneInfo("America/Chicago")
 
 
 @pytest.fixture
@@ -25,9 +26,11 @@ def load_fixture(name: str) -> dict:
         return json.load(f)
 
 
-def transactions_url(account_id: str, lookback_days: int) -> str:
-    start_date = dt.date.today() - dt.timedelta(days=lookback_days)
-    start = int(dt.datetime.combine(start_date, dt.time.min).timestamp())
+def transactions_url(
+    account_id: str, lookback_days: int, tz: dt.tzinfo | None = None
+) -> str:
+    start_date = dt.datetime.now(tz).date() - dt.timedelta(days=lookback_days)
+    start = int(dt.datetime.combine(start_date, dt.time.min, tzinfo=tz).timestamp())
     return f"{ACCESS_URL}/accounts?account={account_id}&start-date={start}&version=1"
 
 
@@ -74,16 +77,18 @@ def test_accounts_json(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
 def test_transactions_table(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     httpx_mock.add_response(
         method="GET",
-        url=transactions_url("Demo Savings", 7),
+        url=transactions_url("Demo Savings", 7, CENTRAL),
         json=load_fixture("transactions"),
     )
 
-    result = runner.invoke(cli, ["transactions", "Demo Savings"])
+    result = runner.invoke(
+        cli, ["transactions", "Demo Savings", "--timezone", "America/Chicago"]
+    )
 
     assert result.exit_code == 0
     assert "John's Fishin Shack" in result.output
     assert "-50.00" in result.output
-    # posted 1736496000 is 2025-01-10 08:00 UTC
+    # posted 1736496000 is 2025-01-10 08:00 UTC, 02:00 US Central
     assert "10 Jan 2025" in result.output
 
 
@@ -269,8 +274,8 @@ def test_transactions_title_does_not_wrap(
 
 
 def test_transactions_date_range(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
-    start = 1735711200  # 2025-01-01 local midnight, US Central
-    end = 1736575200  # 2025-01-11 local midnight, the day after --end-date
+    start = 1735711200  # 2025-01-01 midnight US Central
+    end = 1736575200  # 2025-01-11 midnight US Central, the day after --end-date
     httpx_mock.add_response(
         method="GET",
         url=f"{ACCESS_URL}/accounts?account=Demo%20Savings&start-date={start}&end-date={end}&version=1",
@@ -286,6 +291,8 @@ def test_transactions_date_range(runner: CliRunner, httpx_mock: pytest_httpx.HTT
             "2025-01-01",
             "--end-date",
             "2025-01-10",
+            "--timezone",
+            "America/Chicago",
         ],
     )
 
@@ -296,7 +303,7 @@ def test_transactions_date_range(runner: CliRunner, httpx_mock: pytest_httpx.HTT
 @pytest.mark.parametrize(
     "lookback_args, start",
     [
-        # Local midnight, US Central
+        # Midnight US Central
         ([], 1735884000),  # 2025-01-03, the default 7 days back
         (["--lookback-days", "30"], 1733896800),  # 2024-12-11
         (["--lookback-days", "0"], 1736488800),  # 2025-01-10
@@ -308,7 +315,7 @@ def test_transactions_lookback_counts_from_end_date(
     lookback_args: list[str],
     start: int,
 ):
-    end = 1736575200  # 2025-01-11 local midnight, the day after --end-date
+    end = 1736575200  # 2025-01-11 midnight US Central, the day after --end-date
     httpx_mock.add_response(
         method="GET",
         url=f"{ACCESS_URL}/accounts?account=Demo%20Savings&start-date={start}&end-date={end}&version=1",
@@ -317,7 +324,15 @@ def test_transactions_lookback_counts_from_end_date(
 
     result = runner.invoke(
         cli,
-        ["transactions", "Demo Savings", "--end-date", "2025-01-10", *lookback_args],
+        [
+            "transactions",
+            "Demo Savings",
+            "--end-date",
+            "2025-01-10",
+            "--timezone",
+            "America/Chicago",
+            *lookback_args,
+        ],
     )
 
     assert result.exit_code == 0
@@ -335,6 +350,7 @@ def test_transactions_lookback_counts_from_end_date(
             "--end-date must not be before the start date",
         ),
         (["--lookback-days", "-1"], "-1 is not in the range x>=0"),
+        (["--timezone", "Mars/Olympus_Mons"], "unknown time zone 'Mars/Olympus_Mons'"),
     ],
 )
 def test_transactions_rejects_invalid_dates(
@@ -351,7 +367,7 @@ def test_transactions_show_transacted_date(
 ):
     httpx_mock.add_response(
         method="GET",
-        url=transactions_url("Demo Savings", 7),
+        url=transactions_url("Demo Savings", 7, CENTRAL),
         json={
             "errors": [],
             "accounts": [
@@ -376,7 +392,9 @@ def test_transactions_show_transacted_date(
         },
     )
 
-    result = runner.invoke(cli, ["transactions", "Demo Savings"])
+    result = runner.invoke(
+        cli, ["transactions", "Demo Savings", "--timezone", "America/Chicago"]
+    )
 
     assert result.exit_code == 0
     bakery = next(line for line in result.stdout.splitlines() if "Bakery" in line)
@@ -391,14 +409,12 @@ def test_transactions_show_transacted_date(
 def test_transactions_show_local_dates(
     runner: CliRunner,
     httpx_mock: pytest_httpx.HTTPXMock,
-    set_time_zone: Callable[[str], None],
     zone: str,
     shown: str,
 ):
-    set_time_zone(zone)
     httpx_mock.add_response(
         method="GET",
-        url=transactions_url("Demo Savings", 7),
+        url=transactions_url("Demo Savings", 7, ZoneInfo(zone)),
         json={
             "errors": [],
             "accounts": [
@@ -417,7 +433,7 @@ def test_transactions_show_local_dates(
         },
     )
 
-    result = runner.invoke(cli, ["transactions", "Demo Savings"])
+    result = runner.invoke(cli, ["transactions", "Demo Savings", "--timezone", zone])
 
     assert result.exit_code == 0
     assert shown in result.stdout
