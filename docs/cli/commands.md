@@ -352,3 +352,8 @@ and one row per record. Posted dates (YYYY-MM-DD) use your system's time zone,
 or the one given with `--timezone`. Unposted dates are blank. Import
 identifiers and descriptions as text in spreadsheets to avoid interpreting their
 contents as numbers or formulas.
+
+## Version
+
+`simplefin --version` prints the installed version, for example
+`simplefin, version 0.4.0`. Include it when you report a bug.

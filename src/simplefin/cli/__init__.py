@@ -126,6 +126,7 @@ Exit codes:
   {EXIT_NETWORK}  Could not reach the SimpleFIN server
   {EXIT_SERVER}  The SimpleFIN server returned an error or invalid response""",
 )
+@click.version_option(package_name="simplefin", prog_name="simplefin")
 def cli():
     client_logger.addHandler(_silence_client_warnings)
 
