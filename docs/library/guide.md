@@ -2,10 +2,9 @@
 
 The `simplefin` package includes `SimpleFINClient`, a client for the SimpleFIN
 Bridge API. This guide covers connecting to SimpleFIN Bridge, reading accounts
-and transactions, choosing which transactions to fetch, retrying failed requests, and handling
-errors.
-The
-[API reference](reference.md) documents every method and argument.
+and transactions, choosing which transactions to fetch, retrying failed
+requests, and handling errors. The [API reference](reference.md) documents
+every method and argument.
 
 ## Create a client
 
@@ -158,7 +157,11 @@ Some things to know about retries:
   range so many clients don't retry together.
 - **`Retry-After` wins.** If the server sends a `Retry-After` header, as
   seconds or an HTTP date, the client waits that long instead.
-- **No wait is longer than 60 seconds.**
+- **A long `Retry-After` stops retrying.** If the server asks for more than 60
+  seconds, the client doesn't retry. Trying again sooner would only be
+  refused, so it raises the error right away.
+- **Retries count against your limit.** Each retry is a request that counts
+  toward SimpleFIN Bridge's request limit, so keep `retries` small.
 - **The last error is raised.** When every try fails, you get the same
   `httpx.HTTPStatusError` or `httpx.TransportError` as without retries.
 - **A client you pass in retries too.** `retries` applies to requests made

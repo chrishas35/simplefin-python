@@ -25,7 +25,8 @@ BACKOFF_BASE = 0.5
 """Seconds to wait before the first retry, doubling for each one after it."""
 
 MAX_DELAY = 60.0
-"""The longest wait before a retry, even if `Retry-After` asks for more."""
+"""The longest wait before a retry. A `Retry-After` asking for more means give
+up, since retrying sooner would only spend requests the server will refuse."""
 
 
 def parse_retry_after(value: str | None, now: dt.datetime) -> float | None:
@@ -53,7 +54,7 @@ def retry_delay(
     retry_after: float | None = None,
     *,
     rand: float | None = None,
-) -> float:
+) -> float | None:
     """Return how many seconds to wait before a retry.
 
     Args:
@@ -63,10 +64,11 @@ def retry_delay(
 
     Returns:
         The server's requested wait, or exponential backoff with full jitter
-        when it gave none, never more than `MAX_DELAY`.
+        when it gave none, never more than `MAX_DELAY`. None if the server
+        asked for more than `MAX_DELAY`, meaning don't retry.
     """
     if retry_after is not None:
-        return min(retry_after, MAX_DELAY)
+        return retry_after if retry_after <= MAX_DELAY else None
     if rand is None:
         rand = random.random()
     return min(BACKOFF_BASE * 2**attempt, MAX_DELAY) * rand

@@ -44,12 +44,18 @@ def test_retry_delay_backs_off_exponentially_with_jitter():
     assert retry_delay(0, rand=1.0) == 0.5
     assert retry_delay(1, rand=1.0) == 1.0
     assert retry_delay(2, rand=0.5) == 1.0
-    assert 0 <= retry_delay(0) < 0.5
+    delay = retry_delay(0)
+    assert delay is not None
+    assert 0 <= delay < 0.5
 
 
 def test_retry_delay_is_capped():
     assert retry_delay(20, rand=1.0) == MAX_DELAY
-    assert retry_delay(0, 3600) == MAX_DELAY
+
+
+def test_retry_delay_gives_up_on_a_long_retry_after():
+    assert retry_delay(0, MAX_DELAY) == MAX_DELAY
+    assert retry_delay(0, MAX_DELAY + 1) is None
 
 
 def test_retry_delay_prefers_retry_after():
@@ -142,16 +148,18 @@ def test_respects_retry_after_http_date(httpx_mock: pytest_httpx.HTTPXMock, slee
     assert 25 < sleeps[0] <= 30
 
 
-def test_caps_a_long_retry_after(httpx_mock: pytest_httpx.HTTPXMock, sleeps):
+def test_gives_up_on_a_long_retry_after(httpx_mock: pytest_httpx.HTTPXMock, sleeps):
     httpx_mock.add_response(
         method="GET", url=INFO_URL, status_code=429, headers={"Retry-After": "3600"}
     )
-    httpx_mock.add_response(method="GET", url=INFO_URL, json={})
-    client = SimpleFINClient(ACCESS_URL, retries=1)
+    client = SimpleFINClient(ACCESS_URL, retries=3)
 
-    client.get_info()
+    with pytest.raises(httpx.HTTPStatusError) as exc_info:
+        client.get_info()
 
-    assert sleeps == [MAX_DELAY]
+    assert exc_info.value.response.status_code == 429
+    assert len(httpx_mock.get_requests()) == 1
+    assert sleeps == []
 
 
 @pytest.mark.parametrize(

@@ -194,6 +194,10 @@ class SimpleFINClient:
                     response.headers.get("Retry-After"), dt.datetime.now(dt.UTC)
                 )
             delay = retry_delay(attempt, retry_after)
+            if delay is None:
+                # The server wants a longer wait than we'll make, and an early
+                # retry would only be refused, so give up with this response
+                return response
             # Log the path, not the URL, which isn't safe to share
             logger.warning(
                 "GET %s failed (%s); retry %d of %d in %.1fs",
