@@ -20,4 +20,5 @@ When SimpleFIN reports a problem, such as a connection that needs
 re-authenticating, `accounts` and `transactions` print it to stderr as a
 warning after their output, since that account's data may be missing or out of
 date. Standard output stays clean for JSON and CSV. In Python, the client logs
-each problem as a warning and keeps the latest ones in `SimpleFINClient.errors`.
+each problem as a warning and keeps the latest ones in `SimpleFINClient.errors`
+(see the [library guide](../library/guide.md#problems-simplefin-reports)).

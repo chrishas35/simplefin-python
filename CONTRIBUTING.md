@@ -103,6 +103,12 @@ Workers, linked from the pull request as the `docs-preview` deployment. It's
 deleted when the pull request closes. Pull requests from forks are built but
 not previewed. Merging to `main` publishes the site to GitHub Pages.
 
+The [API reference](https://chrishas35.github.io/simplefin-python/library/reference/)
+is generated from the docstrings in `src/simplefin` by
+[mkdocstrings](https://mkdocstrings.github.io/python/). Write docstrings in
+[Google style](https://mkdocstrings.github.io/griffe/reference/docstrings/#google-style),
+with `Args`, `Returns` and `Raises` sections where they help.
+
 ## Pull requests
 
 Every pull request needs a label that puts it in a release-notes section, and

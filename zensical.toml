@@ -16,6 +16,10 @@ nav = [
     { "Commands" = "cli/commands.md" },
     { "Errors and exit codes" = "cli/errors.md" },
   ] },
+  { "Library" = [
+    { "Guide" = "library/guide.md" },
+    { "API reference" = "library/reference.md" },
+  ] },
 ]
 
 [project.theme]
@@ -46,3 +50,22 @@ media = "(prefers-color-scheme: dark)"
 scheme = "slate"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to system preference"
+
+# API reference generated from docstrings by mkdocstrings
+[project.plugins.mkdocstrings.handlers.python]
+paths = ["src"]
+
+[project.plugins.mkdocstrings.handlers.python.options]
+docstring_style = "google"
+# Document __init__'s arguments with the class, from its docstring's Args
+merge_init_into_class = true
+members_order = "source"
+show_source = false
+show_root_heading = true
+show_root_full_path = false
+show_signature_annotations = true
+separate_signature = true
+show_symbol_type_heading = true
+show_symbol_type_toc = true
+# Leave out private members and the context manager methods
+filters = ["!^_"]

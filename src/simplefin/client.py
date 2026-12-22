@@ -51,6 +51,26 @@ def ensure_client_initialized(func):
 
 
 class SimpleFINClient:
+    """A client for the SimpleFIN Bridge API.
+
+    Use it as a context manager, or call `close`, to close its HTTP connection
+    when you're done.
+
+    Args:
+        access_url: The Access URL from `get_access_url`, including its
+            credentials. Requests raise `ClientNotInitializedError` without one.
+        http_client: An `httpx.Client` to send requests with, instead of one
+            created from `access_url`, which is then ignored. It must already
+            have the Access URL as its base URL and its credentials as
+            authentication, and you are responsible for closing it.
+
+    Attributes:
+        errors: The errors SimpleFIN reported in the last accounts or
+            transactions response, such as a connection that needs
+            re-authenticating, whose data may be missing or out of date. Each
+            is also logged as a warning.
+    """
+
     def __init__(
         self,
         access_url: str | None = None,
@@ -70,8 +90,6 @@ class SimpleFINClient:
         else:
             self.client = http_client
             self._owns_client = False
-        # Errors the server reported in the last /accounts response, such as
-        # connections that need re-authenticating, whose data may be missing
         self.errors: list[str] = []
 
     def close(self) -> None:
@@ -91,7 +109,27 @@ class SimpleFINClient:
         self.close()
 
     @staticmethod
-    def get_access_url(setup_token: str, *, http_client: httpx.Client | None = None):
+    def get_access_url(
+        setup_token: str, *, http_client: httpx.Client | None = None
+    ) -> str:
+        """Claim the Access URL for a setup token.
+
+        A setup token can only be claimed once, so store the Access URL
+        securely.
+
+        Args:
+            setup_token: The setup token from SimpleFIN Bridge.
+            http_client: An `httpx.Client` to send the claim request with.
+
+        Returns:
+            The Access URL, including its credentials.
+
+        Raises:
+            InvalidSetupTokenError: The setup token was rejected, for example
+                because it was already claimed.
+            ValueError: The setup token isn't valid base64.
+            httpx.HTTPStatusError: The server returned another error status.
+        """
         claim_url = b64decode(setup_token).decode("utf-8")
         if http_client is None:
             response = httpx.post(claim_url, timeout=DEFAULT_TIMEOUT)
@@ -118,6 +156,7 @@ class SimpleFINClient:
 
     @ensure_client_initialized
     def get_accounts(self):
+        """Get every account, with its balance but no transactions."""
         resp = self._get_accounts_response(
             {"balances-only": 1, "version": PROTOCOL_VERSION}
         )
@@ -125,6 +164,13 @@ class SimpleFINClient:
 
     @ensure_client_initialized
     def get_account(self, account_id: str):
+        """Get one account, with its balance but no transactions.
+
+        Returns None if there's no account with that ID.
+
+        Args:
+            account_id: The account's ID, such as `ACT-...`.
+        """
         resp = self._get_accounts_response(
             {"account": account_id, "balances-only": 1, "version": PROTOCOL_VERSION}
         )
@@ -143,8 +189,21 @@ class SimpleFINClient:
     ):
         """Retrieve transactions for one account, or all accounts if the ID is None.
 
-        start_date and end_date are inclusive dates in tz, or in the system time
-        zone when tz is None. Omit them to use the server's default range.
+        SimpleFIN Bridge selects transactions by when they happened, not when
+        they posted, and limits each request to 90 days.
+
+        Args:
+            account_id: The account's ID, or None for all accounts.
+            start_date: The first day to include, in `tz`. Omit both dates to
+                use the server's default range.
+            end_date: The last day to include, in `tz`.
+            pending: Whether to include pending transactions, when the server
+                supports them.
+            tz: The time zone the dates are in. Defaults to the system time
+                zone.
+
+        Raises:
+            ValueError: `end_date` is before `start_date`.
         """
         if start_date is not None and end_date is not None and end_date < start_date:
             raise ValueError("end_date must not be before start_date")
@@ -163,6 +222,7 @@ class SimpleFINClient:
 
     @ensure_client_initialized
     def get_info(self):
+        """Get the server's information, such as the protocol versions it supports."""
         response = self.client.get("/info")
         response.raise_for_status()
         return response.json()

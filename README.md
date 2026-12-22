@@ -45,3 +45,6 @@ with SimpleFINClient(access_url) as client:
     for account in client.get_accounts():
         print(account["name"], account["balance"])
 ```
+
+See the [library guide](https://chrishas35.github.io/simplefin-python/library/guide/)
+for date ranges and error handling.
