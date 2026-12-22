@@ -77,21 +77,19 @@ answer, and don't report totals as complete.
 ## Weekly check-in
 
 Spending by payee over the last 7 days, large transactions, and accounts with
-problems, from one request. Write the data to a temp file, not into a repo:
+problems, from one request. Pipe the JSON straight into the script, so the
+data is never written to a file (the script itself is passed on file
+descriptor 3):
 
 ```sh
-simplefin transactions --format json --lookback-days 7 --pending > "${TMPDIR:-/tmp}/week.json"
-```
-
-```sh
-python3 - "${TMPDIR:-/tmp}/week.json" <<'PY'
+simplefin transactions --format json --lookback-days 7 --pending | python3 /dev/fd/3 3<<'PY'
 import json, sys
 from collections import defaultdict
 from datetime import datetime, timezone
 from decimal import Decimal
 
 LARGE = Decimal(500)  # flag transactions at least this size, in either direction
-data = json.load(open(sys.argv[1]))
+data = json.load(sys.stdin)
 by_payee, large = defaultdict(Decimal), []
 for acct in data["accounts"]:
     for t in acct.get("transactions", []):
