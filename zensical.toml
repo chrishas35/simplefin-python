@@ -67,6 +67,9 @@ show_source = false
 show_root_heading = true
 show_root_full_path = false
 show_signature_annotations = true
+# Show types by their import path, such as httpx.Client and datetime.date,
+# rather than the last part of the name or the source's `dt` alias
+annotations_path = "full"
 separate_signature = true
 signature_crossrefs = true
 # List public members even without a docstring, so a missing one shows
