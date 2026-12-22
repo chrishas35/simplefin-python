@@ -49,7 +49,12 @@ See docs/readme_examples.py for how to refresh them. -->
 
 <!-- [[[cog
 import readme_examples
-cog.out(readme_examples.example("accounts"))
+from simplefin import cli
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["accounts"])
+cog.out(
+    "```\n❯ simplefin accounts\n{}```".format(result.output)
+)
 ]]] -->
 ```
 ❯ simplefin accounts
@@ -68,7 +73,12 @@ cog.out(readme_examples.example("accounts"))
 
 <!-- [[[cog
 import readme_examples
-cog.out(readme_examples.example("accounts", "--format", "json"))
+from simplefin import cli
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["accounts", "--format", "json"])
+cog.out(
+    "```\n❯ simplefin accounts --format json\n{}```".format(result.output)
+)
 ]]] -->
 ```
 ❯ simplefin accounts --format json
@@ -149,7 +159,12 @@ SimpleFIN Bridge limits each request to 90 days and caps longer ranges.
 
 <!-- [[[cog
 import readme_examples
-cog.out(readme_examples.example("transactions", "Demo Savings", hidden=("--timezone", "UTC")))
+from simplefin import cli
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["transactions", "Demo Savings", "--timezone", "UTC"])
+cog.out(
+    "```\n❯ simplefin transactions \"Demo Savings\"\n{}```".format(result.output)
+)
 ]]] -->
 ```
 ❯ simplefin transactions "Demo Savings"
@@ -170,7 +185,12 @@ cog.out(readme_examples.example("transactions", "Demo Savings", hidden=("--timez
 
 <!-- [[[cog
 import readme_examples
-cog.out(readme_examples.example("transactions", "Demo Savings", "--format", "json"))
+from simplefin import cli
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["transactions", "Demo Savings", "--format", "json"])
+cog.out(
+    "```\n❯ simplefin transactions \"Demo Savings\" --format json\n{}```".format(result.output)
+)
 ]]] -->
 ```
 ❯ simplefin transactions "Demo Savings" --format json
@@ -256,7 +276,12 @@ cog.out(readme_examples.example("transactions", "Demo Savings", "--format", "jso
 
 <!-- [[[cog
 import readme_examples
-cog.out(readme_examples.example("transactions", hidden=("--timezone", "UTC")))
+from simplefin import cli
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["transactions", "--timezone", "UTC"])
+cog.out(
+    "```\n❯ simplefin transactions\n{}```".format(result.output)
+)
 ]]] -->
 ```
 ❯ simplefin transactions
@@ -290,7 +315,12 @@ The table displays `Pending` in place of a posting date for those rows.
 
 <!-- [[[cog
 import readme_examples
-cog.out(readme_examples.example("transactions", "Demo Savings", "--pending", hidden=("--timezone", "UTC")))
+from simplefin import cli
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["transactions", "Demo Savings", "--pending", "--timezone", "UTC"])
+cog.out(
+    "```\n❯ simplefin transactions \"Demo Savings\" --pending\n{}```".format(result.output)
+)
 ]]] -->
 ```
 ❯ simplefin transactions "Demo Savings" --pending
@@ -313,7 +343,12 @@ cog.out(readme_examples.example("transactions", "Demo Savings", "--pending", hid
 
 <!-- [[[cog
 import readme_examples
-cog.out(readme_examples.example("info"))
+from simplefin import cli
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["info"])
+cog.out(
+    "```\n❯ simplefin info\n{}```".format(result.output)
+)
 ]]] -->
 ```
 ❯ simplefin info
@@ -330,7 +365,12 @@ cog.out(readme_examples.example("info"))
 
 <!-- [[[cog
 import readme_examples
-cog.out(readme_examples.example("info", "--format", "json"))
+from simplefin import cli
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["info", "--format", "json"])
+cog.out(
+    "```\n❯ simplefin info --format json\n{}```".format(result.output)
+)
 ]]] -->
 ```
 ❯ simplefin info --format json

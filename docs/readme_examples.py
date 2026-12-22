@@ -19,6 +19,8 @@ import argparse
 import datetime as dt
 import json
 import sys
+from collections.abc import Generator
+from contextlib import contextmanager
 from functools import partial
 from pathlib import Path
 from unittest import mock
@@ -26,7 +28,6 @@ from unittest import mock
 import httpx
 from click.testing import CliRunner
 
-from simplefin import cli
 from simplefin.client import PROTOCOL_VERSION
 
 DEMO_ACCESS_URL = "https://demo:demo@beta-bridge.simplefin.org/simplefin"
@@ -58,22 +59,33 @@ EXAMPLES = [
 FIXTURE_REQUESTS = ["info", "accounts", "account", "transactions"]
 
 
-def handle(request: httpx.Request) -> httpx.Response:
-    """Answer a request with the saved response for it."""
+def handle(request: httpx.Request) -> httpx.Response | None:
+    """Answer a request with the saved response for it, if there is one."""
     path = request.url.path.removeprefix(httpx.URL(DEMO_ACCESS_URL).path)
     params = {k: v for k, v in request.url.params.items() if k not in IGNORED_PARAMS}
     for name in EXAMPLES:
         if REQUESTS[name] == (path, params):
             return httpx.Response(200, text=(RESPONSES / f"{name}.json").read_text())
-    return httpx.Response(404, text=f"No saved response for {request.url}")
+    return None
 
 
-def example(*args: str, hidden: tuple[str, ...] = ()) -> str:
-    """Run the CLI against the saved responses and format it as a README example.
+@contextmanager
+def saved_responses() -> Generator[CliRunner]:
+    """Yield a CLI runner whose requests get the saved responses.
 
-    hidden arguments are passed to the CLI but left out of the command shown.
+    Raises when the CLI made a request with no saved response, so cog fails
+    instead of writing the error into the README.
     """
-    transport = httpx.MockTransport(handle)
+    missing: list[httpx.URL] = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        response = handle(request)
+        if response is None:
+            missing.append(request.url)
+            return httpx.Response(404)
+        return response
+
+    transport = httpx.MockTransport(respond)
     runner = CliRunner(
         env={
             "SIMPLEFIN_ACCESS_URL": DEMO_ACCESS_URL,
@@ -83,11 +95,9 @@ def example(*args: str, hidden: tuple[str, ...] = ()) -> str:
         }
     )
     with mock.patch.object(httpx, "Client", partial(httpx.Client, transport=transport)):
-        result = runner.invoke(cli, [*args, *hidden])
-    if result.exit_code != 0:
-        raise RuntimeError(f"simplefin {' '.join(args)} failed:\n{result.output}")
-    command = " ".join(f'"{arg}"' if " " in arg else arg for arg in args)
-    return f"```\n❯ simplefin {command}\n{result.output}```"
+        yield runner
+    if missing:
+        raise LookupError(f"No saved response for {', '.join(map(str, missing))}")
 
 
 def fetch(client: httpx.Client, name: str) -> dict:
