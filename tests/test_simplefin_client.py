@@ -159,6 +159,8 @@ def test_get_transactions_for_all_accounts(httpx_mock: pytest_httpx.HTTPXMock):
     [
         [],
         {"errors": [], "accounts": [{"name": "No ID"}]},
+        {"errors": [], "accounts": [{"id": None, "name": "Null ID"}]},
+        {"errors": [], "accounts": [{"id": 1, "name": "Numeric ID"}]},
         {"errors": [], "accounts": ["Demo Savings"]},
         {"errors": [], "accounts": [{"id": "Demo Savings", "balance": "lots"}]},
         {"errors": [], "accounts": [{"id": "Demo Savings", "balance-date": "today"}]},
@@ -166,6 +168,8 @@ def test_get_transactions_for_all_accounts(httpx_mock: pytest_httpx.HTTPXMock):
     ids=[
         "not-an-object",
         "account-without-id",
+        "account-null-id",
+        "account-numeric-id",
         "account-not-an-object",
         "balance",
         "date",

@@ -178,8 +178,12 @@ class Account:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Self:
         """Build an account from its object in a SimpleFIN response."""
+        account_id = data["id"]
+        # A None ID would make get_transactions(account.id) fetch every account
+        if not isinstance(account_id, str):
+            raise TypeError(f"Account ID must be a string, not {account_id!r}")
         return cls(
-            id=data["id"],
+            id=account_id,
             name=data.get("name"),
             org=Organization.from_dict(data.get("org") or {}),
             currency=data.get("currency"),
