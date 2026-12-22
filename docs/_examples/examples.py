@@ -31,7 +31,7 @@ from click.testing import CliRunner
 from simplefin.client import PROTOCOL_VERSION
 
 DEMO_ACCESS_URL = "https://demo:demo@beta-bridge.simplefin.org/simplefin"
-ROOT = Path(__file__).parent.parent
+ROOT = Path(__file__).parents[2]
 RESPONSES = Path(__file__).parent / "demo-responses"
 FIXTURES = ROOT / "tests" / "fixtures"
 
