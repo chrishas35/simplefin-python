@@ -70,6 +70,9 @@ class SimpleFINClient:
         else:
             self.client = http_client
             self._owns_client = False
+        # Errors the server reported in the last /accounts response, such as
+        # connections that need re-authenticating, whose data may be missing
+        self.errors: list[str] = []
 
     def close(self) -> None:
         """Close the HTTP client if this instance created it."""
@@ -103,26 +106,29 @@ class SimpleFINClient:
         access_url = response.text
         return access_url
 
+    def _get_accounts_response(self, params: dict[str, str | int]) -> dict:
+        """Request /accounts, recording and logging the errors it reports."""
+        response = self.client.get("/accounts", params=params)
+        response.raise_for_status()
+        resp = response.json()
+        self.errors = resp.get("errors", [])
+        for error in self.errors:
+            logger.warning("SimpleFIN error: %s", error)
+        return resp
+
     @ensure_client_initialized
     def get_accounts(self):
-        response = self.client.get(
-            "/accounts", params={"balances-only": 1, "version": PROTOCOL_VERSION}
+        resp = self._get_accounts_response(
+            {"balances-only": 1, "version": PROTOCOL_VERSION}
         )
-        response.raise_for_status()
-        return response.json()["accounts"]
+        return resp["accounts"]
 
     @ensure_client_initialized
     def get_account(self, account_id: str):
-        response = self.client.get(
-            "/accounts",
-            params={
-                "account": account_id,
-                "balances-only": 1,
-                "version": PROTOCOL_VERSION,
-            },
+        resp = self._get_accounts_response(
+            {"account": account_id, "balances-only": 1, "version": PROTOCOL_VERSION}
         )
-        response.raise_for_status()
-        accounts = response.json()["accounts"]
+        accounts = resp["accounts"]
         return accounts[0] if accounts else None
 
     @ensure_client_initialized
@@ -153,14 +159,7 @@ class SimpleFINClient:
             params["end-date"] = midnight_timestamp(end_date + dt.timedelta(days=1), tz)
         if pending:
             params["pending"] = 1
-        response = self.client.get("/accounts", params=params)
-        response.raise_for_status()
-
-        # Include errors & holdings?
-
-        resp = response.json()
-
-        return resp
+        return self._get_accounts_response(params)
 
     @ensure_client_initialized
     def get_info(self):

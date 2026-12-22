@@ -821,3 +821,46 @@ def test_transactions_without_payee(
 
     assert result.exit_code == 0
     assert transaction["description"] in result.output
+
+
+SERVER_ERRORS = ["Connection to Example Bank may need attention"]
+
+
+@pytest.mark.parametrize("format", ["table", "json", "csv"])
+def test_accounts_prints_server_errors_to_stderr(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock, format: str
+):
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1",
+        json={**load_fixture("accounts"), "errors": SERVER_ERRORS},
+    )
+
+    result = runner.invoke(cli, ["accounts", "--format", format])
+
+    assert result.exit_code == 0
+    assert result.stderr == f"Warning: {SERVER_ERRORS[0]}\n"
+    assert SERVER_ERRORS[0] not in result.stdout
+    if format == "json":
+        json.loads(result.stdout)
+
+
+@pytest.mark.parametrize("format", ["table", "json", "csv"])
+def test_transactions_prints_server_errors_to_stderr(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock, format: str
+):
+    # No accounts, so the table format takes its "No transactions found" path
+    httpx_mock.add_response(
+        method="GET",
+        url=transactions_url("Demo%20Savings", 7),
+        json={"errors": SERVER_ERRORS, "accounts": []},
+    )
+
+    result = runner.invoke(cli, ["transactions", "Demo Savings", "--format", format])
+
+    assert result.exit_code == 0
+    assert result.stderr == f"Warning: {SERVER_ERRORS[0]}\n"
+    if format == "json":
+        assert json.loads(result.stdout)["errors"] == SERVER_ERRORS
+    else:
+        assert SERVER_ERRORS[0] not in result.stdout
