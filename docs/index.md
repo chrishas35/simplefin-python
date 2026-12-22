@@ -18,3 +18,6 @@ pip install simplefin
   information as tables, JSON or CSV.
 - [Errors and exit codes](cli/errors.md) explains what the CLI prints and
   returns when something goes wrong.
+
+To work on `simplefin` itself, see the
+[contributing guide](https://github.com/chrishas35/simplefin-python/blob/main/CONTRIBUTING.md).
