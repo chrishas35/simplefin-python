@@ -1,6 +1,7 @@
 import datetime as dt
 import json
 import logging
+import time
 from base64 import b64decode
 from decimal import InvalidOperation
 from functools import wraps
@@ -9,6 +10,12 @@ from typing import Any, Self
 
 import httpx
 
+from simplefin._retry import (
+    RETRY_EXCEPTIONS,
+    RETRY_STATUSES,
+    parse_retry_after,
+    retry_delay,
+)
 from simplefin.models import Account, AccountSet
 
 logger = logging.getLogger(__name__)
@@ -72,13 +79,24 @@ class SimpleFINClient:
             created from `access_url`, which is then ignored. It must already
             have the Access URL as its base URL and its credentials as
             authentication, and you are responsible for closing it.
+        retries: How many times to retry a request that fails with a 429 or
+            5xx status, or a timeout or network error, waiting longer each
+            time. The default, 0, never retries. Retries only apply to the
+            client's GET requests, and also apply when you pass `http_client`.
+
+    Raises:
+        ValueError: `retries` is negative.
     """
 
     def __init__(
         self,
         access_url: str | None = None,
         http_client: httpx.Client | None = None,
+        retries: int = 0,
     ):
+        if retries < 0:
+            raise ValueError("retries must not be negative")
+        self.retries = retries
         if http_client is None:
             # Keep the access URL's credentials out of request URLs, so they
             # can't leak into exception messages, tracebacks, or logs
@@ -151,9 +169,50 @@ class SimpleFINClient:
         access_url = response.text
         return access_url
 
+    def _get(self, path: str, **kwargs: Any) -> httpx.Response:
+        """GET a path, retrying transient failures up to `retries` times.
+
+        Returns the last response if every try gets a retryable status, so the
+        caller raises the error as it would without retries.
+        """
+        for attempt in range(self.retries + 1):
+            retry_after = None
+            try:
+                response = self.client.get(path, **kwargs)
+            except RETRY_EXCEPTIONS as e:
+                if attempt == self.retries:
+                    raise
+                reason = type(e).__name__
+            else:
+                if (
+                    response.status_code not in RETRY_STATUSES
+                    or attempt == self.retries
+                ):
+                    return response
+                reason = f"status {response.status_code}"
+                retry_after = parse_retry_after(
+                    response.headers.get("Retry-After"), dt.datetime.now(dt.UTC)
+                )
+            delay = retry_delay(attempt, retry_after)
+            if delay is None:
+                # The server wants a longer wait than we'll make, and an early
+                # retry would only be refused, so give up with this response
+                return response
+            # Log the path, not the URL, which isn't safe to share
+            logger.warning(
+                "GET %s failed (%s); retry %d of %d in %.1fs",
+                path,
+                reason,
+                attempt + 1,
+                self.retries,
+                delay,
+            )
+            time.sleep(delay)
+        raise AssertionError("unreachable")  # pragma: no cover
+
     def _get_accounts_response(self, params: dict[str, str | int]) -> AccountSet:
         """Request /accounts, recording and logging the errors it reports."""
-        response = self.client.get("/accounts", params=params)
+        response = self._get("/accounts", params=params)
         response.raise_for_status()
         try:
             account_set = AccountSet.from_dict(response.json())
@@ -266,6 +325,6 @@ class SimpleFINClient:
         Returns:
             The server's response, such as `{"versions": ["1.0"]}`.
         """
-        response = self.client.get("/info")
+        response = self._get("/info")
         response.raise_for_status()
         return response.json()
