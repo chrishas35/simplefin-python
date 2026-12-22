@@ -1,9 +1,10 @@
 # Library guide
 
 The `simplefin` package includes `SimpleFINClient`, a client for the SimpleFIN
-Bridge API. This guide covers connecting to SimpleFIN Bridge, reading accounts
-and transactions, choosing which transactions to fetch, retrying failed
-requests, and handling errors. The [API reference](reference.md) documents
+Bridge API, and `AsyncSimpleFINClient`, its asynchronous twin. This guide
+covers connecting to SimpleFIN Bridge, reading accounts and transactions,
+choosing which transactions to fetch, retrying failed requests, using the
+async client, and handling errors. The [API reference](reference.md) documents
 every method and argument.
 
 ## Create a client
@@ -167,9 +168,53 @@ Some things to know about retries:
 - **A client you pass in retries too.** `retries` applies to requests made
   through `http_client`.
 
-The client logs each retry as a warning on the `simplefin.client` logger,
+The clients log each retry as a warning on the `simplefin.client` logger,
 with the request's path but not its URL, so the Access URL's credentials stay
 out of your logs.
+
+## Use the async client
+
+`AsyncSimpleFINClient` is for async apps, where a blocking request would stall
+the event loop. It has the same arguments, methods, return types and
+exceptions as `SimpleFINClient`, except that the methods are coroutines, and it
+sends requests with an `httpx.AsyncClient`. Use it with `async with`, or call
+`await client.aclose()` when you're done:
+
+```python
+import asyncio
+
+from simplefin import AsyncSimpleFINClient
+
+
+async def main() -> None:
+    async with AsyncSimpleFINClient(access_url, retries=3) as client:
+        accounts = await client.get_accounts()
+        # Fetch every account's transactions at once
+        results = await asyncio.gather(
+            *(client.get_transactions(account.id) for account in accounts)
+        )
+    for account_set in results:
+        for account in account_set.accounts:
+            print(account.name, len(account.transactions))
+
+
+asyncio.run(main())
+```
+
+Some things to know about the async client:
+
+- **Claiming a setup token is async too.** Use
+  `await AsyncSimpleFINClient.get_access_url(setup_token)` so the claim
+  doesn't block the event loop. It's a static method, like the sync one.
+- **Retries wait with `asyncio.sleep`.** Other tasks keep running during a
+  retry's wait. Retries behave as described in
+  [Retry failed requests](#retry-failed-requests).
+- **`errors` is per client.** Requests that run at the same time share
+  `client.errors`, which holds the errors from whichever response arrived
+  last. Read `AccountSet.errors` from each result when you need them per
+  request.
+- **Mind the request limit.** Sending many requests at once spends your
+  SimpleFIN Bridge request limit just as fast as sending them in turn.
 
 ## Handle errors
 
