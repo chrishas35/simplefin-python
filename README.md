@@ -4,7 +4,7 @@
 [SimpleFIN Bridge](https://beta-bridge.simplefin.org/) API, which gives
 read-only access to your bank accounts, balances and transactions.
 
-**Documentation:** <https://simplefin-python.readthedocs.io/>
+**Documentation:** <https://chrishas35.github.io/simplefin-python/>
 
 ## Installation
 
@@ -29,7 +29,7 @@ simplefin transactions
 ```
 
 Add `--format json` or `--format csv` for machine-readable output. See the
-[command line docs](https://simplefin-python.readthedocs.io/en/latest/cli/commands/)
+[command line docs](https://chrishas35.github.io/simplefin-python/cli/commands/)
 for every option.
 
 ## Library quickstart

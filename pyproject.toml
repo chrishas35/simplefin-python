@@ -33,7 +33,7 @@ dependencies = [
 ]
 
 [project.urls]
-Documentation = "https://simplefin-python.readthedocs.io/"
+Documentation = "https://chrishas35.github.io/simplefin-python/"
 Source = "https://github.com/chrishas35/simplefin-python"
 Issues = "https://github.com/chrishas35/simplefin-python/issues"
 Changelog = "https://github.com/chrishas35/simplefin-python/releases"

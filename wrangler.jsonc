@@ -1,0 +1,16 @@
+// Cloudflare Worker that serves PR previews of the docs site (see
+// .github/workflows/docs.yaml). Production is on GitHub Pages, so this Worker
+// is never deployed with `wrangler deploy`, only previewed.
+{
+  "name": "simplefin-python-docs",
+  "compatibility_date": "2026-12-01",
+  // The site built by `zensical build`
+  "assets": {
+    "directory": "./site",
+    "not_found_handling": "404-page"
+  },
+  // Serve Previews on workers.dev, which adds X-Robots-Tag: noindex
+  "preview_urls": true,
+  // Previews need no settings of their own, but the block is required
+  "previews": {}
+}

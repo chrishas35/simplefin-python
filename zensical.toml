@@ -1,7 +1,7 @@
 [project]
 site_name = "SimpleFIN for Python"
 site_description = "Python client library and command-line interface for the SimpleFIN Bridge API"
-site_url = "https://simplefin-python.readthedocs.io/"
+site_url = "https://chrishas35.github.io/simplefin-python/"
 repo_url = "https://github.com/chrishas35/simplefin-python"
 repo_name = "chrishas35/simplefin-python"
 edit_uri = "edit/main/docs/"
