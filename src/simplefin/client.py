@@ -9,15 +9,16 @@ from typing import Any, Self
 
 import httpx
 
-from simplefin.models import Account, AccountSet
+from simplefin.models import Account, AccountSet, ResponseError
 
 logger = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 30
 
-# The server picks the protocol version when a request doesn't name one, and
-# version 2 changes the response shape, so ask for the version 1 shape we parse
-PROTOCOL_VERSION = 1
+# The server picks the protocol version when a request doesn't name one, so
+# name it. The models also read version 1 responses, from servers that don't
+# support version 2 and ignore the parameter.
+PROTOCOL_VERSION = 2
 
 
 class SimpleFINError(Exception):
@@ -94,7 +95,7 @@ class SimpleFINClient:
             self._owns_client = False
         self.client: httpx.Client = http_client
         """The `httpx.Client` that sends requests."""
-        self.errors: list[str] = []
+        self.errors: list[ResponseError] = []
         """The errors SimpleFIN reported in the last accounts or transactions
         response, such as a connection that needs re-authenticating, whose data
         may be missing or out of date. Each is also logged as a warning."""

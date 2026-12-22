@@ -5,7 +5,24 @@ from decimal import Decimal
 
 import pytest
 
-from simplefin.models import Account, AccountSet, Holding, Organization, Transaction
+from simplefin.models import (
+    Account,
+    AccountSet,
+    Connection,
+    Holding,
+    Organization,
+    ResponseError,
+    Transaction,
+)
+
+DEMO_CONNECTION = Connection(
+    id="CON-SIMPLEFIN-DEMO",
+    name="SimpleFIN Demo",
+    org_id="simplefin.demoorg",
+    org_name="SimpleFIN Bridge",
+    org_url="https://beta-bridge.simplefin.org",
+    sfin_url="https://beta-bridge.simplefin.org/simplefin",
+)
 
 
 def load_fixture(name: str) -> dict:
@@ -14,21 +31,21 @@ def load_fixture(name: str) -> dict:
 
 
 def test_account_from_fixture():
-    data = load_fixture("transactions")["accounts"][0]
-
-    account = Account.from_dict(data)
+    account = AccountSet.from_dict(load_fixture("transactions")).accounts[0]
 
     assert account.id == "Demo Savings"
     assert account.name == "SimpleFIN Savings"
+    assert account.conn_id == "CON-SIMPLEFIN-DEMO"
+    assert account.connection == DEMO_CONNECTION
     assert account.currency == "USD"
     assert account.balance == Decimal("114125.50")
     assert account.available_balance == Decimal("114125.50")
     assert account.balance_date == dt.datetime(2025, 1, 11, tzinfo=dt.UTC)
+    # Version 2 has no organization, so it's built from the connection
     assert account.org == Organization(
         sfin_url="https://beta-bridge.simplefin.org/simplefin",
         id="simplefin.demoorg",
-        name="SimpleFIN Demo",
-        domain="beta-bridge.simplefin.org",
+        name="SimpleFIN Bridge",
         url="https://beta-bridge.simplefin.org",
     )
     assert account.transactions[0] == Transaction(
@@ -62,8 +79,10 @@ def test_models_keep_the_original_objects():
     account = account_set.accounts[0]
 
     assert account_set.raw is response
+    assert account_set.connections[0].raw is response["connections"][0]
     assert account.raw is response["accounts"][0]
-    assert account.org.raw is response["accounts"][0]["org"]
+    assert account.connection.raw is response["connections"][0]
+    assert account.org.raw is response["connections"][0]
     assert account.transactions[0].raw is response["accounts"][0]["transactions"][0]
     assert account.holdings[0].raw is response["accounts"][0]["holdings"][0]
 
@@ -174,8 +193,153 @@ def test_holding_missing_and_empty_fields_are_none():
     assert holding == Holding(id="HOL-1")
 
 
+def test_account_set_connections():
+    account_set = AccountSet.from_dict(load_fixture("accounts"))
+
+    assert account_set.connections == (DEMO_CONNECTION,)
+    assert {a.connection for a in account_set.accounts} == {DEMO_CONNECTION}
+
+
+def test_accounts_find_their_own_connection():
+    response = {
+        "connections": [
+            {"conn_id": "CON-1", "name": "My Bank - Jill", "org_name": "My Bank"},
+            {"conn_id": "CON-2", "name": "My Bank - Jeff", "org_name": "My Bank"},
+        ],
+        "accounts": [
+            {"id": "ACT-1", "conn_id": "CON-2"},
+            {"id": "ACT-2", "conn_id": "CON-1"},
+        ],
+    }
+
+    jeff, jill = AccountSet.from_dict(response).accounts
+
+    assert jeff.connection.name == "My Bank - Jeff"
+    assert jill.connection.name == "My Bank - Jill"
+    assert jeff.org.name == jill.org.name == "My Bank"
+
+
+def test_organization_name_falls_back_to_the_connection_name():
+    connection = Connection.from_dict({"conn_id": "CON-1", "name": "My Bank"})
+
+    assert Organization.from_connection(connection).name == "My Bank"
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        # Not in the response's connections
+        {"connections": [], "accounts": [{"id": "ACT-1", "conn_id": "CON-1"}]},
+        # No connection at all
+        {"accounts": [{"id": "ACT-1"}]},
+    ],
+    ids=["unknown", "missing"],
+)
+def test_account_without_its_connection(response: dict):
+    account = AccountSet.from_dict(response).accounts[0]
+
+    assert account.connection == Connection()
+    assert account.org == Organization()
+
+
+def test_connection_missing_fields_are_none():
+    assert Connection.from_dict({}) == Connection()
+
+
+def test_version_1_account():
+    data = {
+        "id": "Demo Savings",
+        "org": {
+            "domain": "beta-bridge.simplefin.org",
+            "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
+            "name": "SimpleFIN Demo",
+            "url": "https://beta-bridge.simplefin.org",
+            "id": "simplefin.demoorg",
+        },
+    }
+
+    account = AccountSet.from_dict({"errors": [], "accounts": [data]}).accounts[0]
+
+    assert account.conn_id is None
+    assert account.connection == Connection()
+    assert account.org == Organization(
+        sfin_url="https://beta-bridge.simplefin.org/simplefin",
+        id="simplefin.demoorg",
+        name="SimpleFIN Demo",
+        domain="beta-bridge.simplefin.org",
+        url="https://beta-bridge.simplefin.org",
+    )
+    assert account.org.raw is data["org"]
+
+
 def test_account_set_errors():
+    error = {
+        "code": "act.failed",
+        "msg": "Failed to get all transactions. Try again later.",
+        "account_id": "ACT-1",
+    }
+
+    account_set = AccountSet.from_dict({"errlist": [error], "accounts": []})
+
+    assert account_set.errors == (
+        ResponseError(
+            code="act.failed",
+            message="Failed to get all transactions. Try again later.",
+            account_id="ACT-1",
+        ),
+    )
+    assert account_set.errors[0].raw is error
+
+
+def test_account_set_version_1_errors():
     account_set = AccountSet.from_dict({"errors": ["Bank down"], "accounts": []})
 
-    assert account_set.errors == ("Bank down",)
+    assert account_set.errors == (ResponseError(message="Bank down"),)
+    assert account_set.errors[0].raw == "Bank down"
     assert AccountSet.from_dict({"accounts": []}).errors == ()
+
+
+def test_account_set_prefers_errlist_to_deprecated_errors():
+    response = {
+        "errlist": [{"code": "gen.auth", "msg": "No credentials provided"}],
+        "errors": ["No credentials provided"],
+        "accounts": [],
+    }
+
+    errors = AccountSet.from_dict(response).errors
+
+    assert errors == (
+        ResponseError(code="gen.auth", message="No credentials provided"),
+    )
+
+
+@pytest.mark.parametrize(
+    "code, category",
+    [
+        ("gen.api", "gen"),
+        ("con.auth", "con"),
+        ("act.missingdata", "act"),
+        # Unknown subcodes are handled by their prefix
+        ("con.locked", "con"),
+        ("gen.", "gen"),
+        (None, None),
+    ],
+)
+def test_error_category(code: str | None, category: str | None):
+    assert ResponseError(code=code).category == category
+
+
+@pytest.mark.parametrize(
+    "error, text",
+    [
+        (
+            ResponseError(code="con.auth", message="Authentication required"),
+            "Authentication required",
+        ),
+        (ResponseError(code="con.auth"), "con.auth"),
+        (ResponseError(), ""),
+    ],
+    ids=["message", "code", "empty"],
+)
+def test_error_str(error: ResponseError, text: str):
+    assert str(error) == text

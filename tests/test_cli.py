@@ -111,7 +111,7 @@ def transactions_url(
 ) -> str:
     start_date = dt.datetime.now(tz).date() - dt.timedelta(days=lookback_days)
     start = int(dt.datetime.combine(start_date, dt.time.min, tzinfo=tz).timestamp())
-    return f"{ACCESS_URL}/accounts?account={account_id}&start-date={start}&version=1"
+    return f"{ACCESS_URL}/accounts?account={account_id}&start-date={start}&version=2"
 
 
 def mock_claim(httpx_mock: pytest_httpx.HTTPXMock) -> str:
@@ -407,7 +407,7 @@ def test_unexpected_response(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMo
     response = load_fixture("accounts")
     del response["accounts"][0]["id"]
     httpx_mock.add_response(
-        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1", json=response
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=2", json=response
     )
 
     result = runner.invoke(cli, ["accounts"])
@@ -423,7 +423,7 @@ def test_accounts_with_missing_fields(
     runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock, format: str
 ):
     httpx_mock.add_response(
-        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1",
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=2",
         json={"errors": [], "accounts": [{"id": "Demo Savings"}]},
     )
 
@@ -464,7 +464,7 @@ def test_client_error(runner: CliRunner, monkeypatch: pytest.MonkeyPatch):
 def test_accounts_table(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     httpx_mock.add_response(
         method="GET",
-        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1",
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=2",
         json=load_fixture("accounts"),
     )
 
@@ -481,7 +481,7 @@ def test_accounts_json(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     accounts_response["accounts"][0]["name"] = "[red]" + "x" * 240
     httpx_mock.add_response(
         method="GET",
-        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1",
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=2",
         json=accounts_response,
     )
 
@@ -592,7 +592,7 @@ def test_transactions_for_all_accounts(
     }
     httpx_mock.add_response(
         method="GET",
-        url=f"{ACCESS_URL}/accounts?start-date={start}&version=1",
+        url=f"{ACCESS_URL}/accounts?start-date={start}&version=2",
         json=response,
     )
 
@@ -632,7 +632,7 @@ def test_transactions_skips_accounts_without_transactions(
     }
     httpx_mock.add_response(
         method="GET",
-        url=f"{ACCESS_URL}/accounts?start-date={start}&version=1",
+        url=f"{ACCESS_URL}/accounts?start-date={start}&version=2",
         json=response,
     )
 
@@ -698,7 +698,7 @@ def test_transactions_date_range(runner: CliRunner, httpx_mock: pytest_httpx.HTT
     end = 1736575200  # 2025-01-11 midnight US Central, the day after --end-date
     httpx_mock.add_response(
         method="GET",
-        url=f"{ACCESS_URL}/accounts?account=Demo%20Savings&start-date={start}&end-date={end}&version=1",
+        url=f"{ACCESS_URL}/accounts?account=Demo%20Savings&start-date={start}&end-date={end}&version=2",
         json={"errors": [], "accounts": []},
     )
 
@@ -738,7 +738,7 @@ def test_transactions_lookback_counts_from_end_date(
     end = 1736575200  # 2025-01-11 midnight US Central, the day after --end-date
     httpx_mock.add_response(
         method="GET",
-        url=f"{ACCESS_URL}/accounts?account=Demo%20Savings&start-date={start}&end-date={end}&version=1",
+        url=f"{ACCESS_URL}/accounts?account=Demo%20Savings&start-date={start}&end-date={end}&version=2",
         json={"errors": [], "accounts": []},
     )
 
@@ -926,7 +926,7 @@ def test_accounts_csv(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
     data = load_fixture("accounts")
     data["accounts"][0]["name"] = 'Savings, "joint"'
     httpx_mock.add_response(
-        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1", json=data
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=2", json=data
     )
     result = runner.invoke(cli, ["accounts", "--format", "csv"])
     assert result.exit_code == 0
@@ -939,6 +939,21 @@ def test_accounts_csv(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
         "currency": "USD",
         "balance": "114125.50",
     }
+
+
+def test_accounts_csv_version_1(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
+    # Servers without version 2 send each account's institution in org
+    account = {"id": "ACT-1", "org": {"name": "Example Bank"}}
+    httpx_mock.add_response(
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=2",
+        json={"errors": [], "accounts": [account]},
+    )
+
+    result = runner.invoke(cli, ["accounts", "--format", "csv"])
+
+    assert result.exit_code == 0
+    rows = list(csv.DictReader(io.StringIO(result.output)))
+    assert rows[0]["institution"] == "Example Bank"
 
 
 def test_transactions_csv(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
@@ -985,7 +1000,13 @@ def test_transactions_without_payee(
     assert transaction["description"] in result.output
 
 
-SERVER_ERRORS = ["Connection to Example Bank may need attention"]
+SERVER_ERRORS = [
+    {
+        "code": "con.auth",
+        "msg": "Authentication failed for Example Bank",
+        "conn_id": "CON-EXAMPLE",
+    }
+]
 
 
 @pytest.mark.parametrize("format", ["table", "json", "csv"])
@@ -994,15 +1015,15 @@ def test_accounts_prints_server_errors_to_stderr(
 ):
     httpx_mock.add_response(
         method="GET",
-        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1",
-        json={**load_fixture("accounts"), "errors": SERVER_ERRORS},
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=2",
+        json={**load_fixture("accounts"), "errlist": SERVER_ERRORS},
     )
 
     result = runner.invoke(cli, ["accounts", "--format", format])
 
     assert result.exit_code == 0
-    assert result.stderr == f"Warning: {SERVER_ERRORS[0]}\n"
-    assert SERVER_ERRORS[0] not in result.stdout
+    assert result.stderr == f"Warning: {SERVER_ERRORS[0]['msg']}\n"
+    assert SERVER_ERRORS[0]["msg"] not in result.stdout
     if format == "json":
         json.loads(result.stdout)
 
@@ -1015,14 +1036,28 @@ def test_transactions_prints_server_errors_to_stderr(
     httpx_mock.add_response(
         method="GET",
         url=transactions_url("Demo%20Savings", 7),
-        json={"errors": SERVER_ERRORS, "accounts": []},
+        json={"errlist": SERVER_ERRORS, "accounts": []},
     )
 
     result = runner.invoke(cli, ["transactions", "Demo Savings", "--format", format])
 
     assert result.exit_code == 0
-    assert result.stderr == f"Warning: {SERVER_ERRORS[0]}\n"
+    assert result.stderr == f"Warning: {SERVER_ERRORS[0]['msg']}\n"
     if format == "json":
-        assert json.loads(result.stdout)["errors"] == SERVER_ERRORS
+        assert json.loads(result.stdout)["errlist"] == SERVER_ERRORS
     else:
-        assert SERVER_ERRORS[0] not in result.stdout
+        assert SERVER_ERRORS[0]["msg"] not in result.stdout
+
+
+def test_prints_version_1_errors(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
+    message = "Connection to Example Bank may need attention"
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=2",
+        json={"errors": [message], "accounts": []},
+    )
+
+    result = runner.invoke(cli, ["accounts"])
+
+    assert result.exit_code == 0
+    assert result.stderr == f"Warning: {message}\n"

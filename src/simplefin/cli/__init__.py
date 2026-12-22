@@ -23,6 +23,7 @@ from simplefin.client import (
     UnexpectedResponseError,
 )
 from simplefin.client import logger as client_logger
+from simplefin.models import Account
 
 DEFAULT_LOOKBACK_DAYS = 7
 
@@ -48,6 +49,15 @@ _silence_client_warnings = logging.NullHandler()
 def text(value: object) -> str:
     """Return value as table text, or an empty string for a missing value."""
     return "" if value is None else str(value)
+
+
+def institution(account: Account) -> str | None:
+    """Return the name to show for an account's institution.
+
+    In version 2 that's the connection's name, which includes the
+    institution's name and tells apart two logins at the same bank.
+    """
+    return account.connection.name or account.org.name
 
 
 def local_date(when: dt.datetime, tz: dt.tzinfo | None = None) -> dt.date:
@@ -249,7 +259,7 @@ def accounts(format: str) -> None:
             writer.writerow(
                 [
                     account.id,
-                    account.org.name,
+                    institution(account),
                     account.name,
                     account.currency,
                     account.balance,
@@ -266,7 +276,7 @@ def accounts(format: str) -> None:
 
         for account in accounts:
             table.add_row(
-                text(account.org.name),
+                text(institution(account)),
                 text(account.name),
                 text(account.balance),
                 account.id,
