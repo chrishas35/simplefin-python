@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # from datetime import date
 import click
+import httpx
 import keyring
 from keyring.errors import PasswordDeleteError
 from rich.cells import cell_len
@@ -15,10 +16,18 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from simplefin.client import SimpleFINClient
+from simplefin.client import InvalidSetupTokenError, SimpleFINClient, SimpleFINError
 from simplefin.client import logger as client_logger
 
 DEFAULT_LOOKBACK_DAYS = 7
+
+# Exit codes, documented in the README. Click uses 1 for ClickException and 2
+# for usage errors.
+EXIT_ERROR = 1
+EXIT_USAGE = 2
+EXIT_AUTH = 3
+EXIT_NETWORK = 4
+EXIT_SERVER = 5
 
 ACCESS_URL_ENV_VAR = "SIMPLEFIN_ACCESS_URL"
 KEYRING_SERVICE = "simplefin-python"
@@ -54,7 +63,69 @@ class DateTimeEncoder(json.JSONEncoder):
         return super().default(o)
 
 
-@click.group()
+class AuthError(click.ClickException):
+    exit_code = EXIT_AUTH
+
+
+class NetworkError(click.ClickException):
+    exit_code = EXIT_NETWORK
+
+
+class ServerError(click.ClickException):
+    exit_code = EXIT_SERVER
+
+
+class SimpleFINGroup(click.Group):
+    """Turn client and HTTP errors into one-line messages and exit codes."""
+
+    def invoke(self, ctx: click.Context):
+        try:
+            return super().invoke(ctx)
+        except InvalidSetupTokenError:
+            raise AuthError(
+                "The setup token was rejected. Setup tokens can only be used "
+                "once, so create a new one in SimpleFIN Bridge."
+            ) from None
+        except SimpleFINError as e:
+            raise click.ClickException(str(e)) from None
+        except httpx.HTTPStatusError as e:
+            response = e.response
+            if response.status_code in (401, 403):
+                raise AuthError(
+                    "The SimpleFIN server denied access, so the access URL may "
+                    "have been revoked. Run `simplefin setup` with a new setup token."
+                ) from None
+            raise ServerError(
+                "The SimpleFIN server returned HTTP "
+                f"{response.status_code} {response.reason_phrase}."
+            ) from None
+        # The access URL is the only URL requested outside of setup
+        except (httpx.InvalidURL, httpx.UnsupportedProtocol):
+            raise click.ClickException(
+                "The access URL is invalid. Run `simplefin setup`, "
+                f"or set {ACCESS_URL_ENV_VAR}."
+            ) from None
+        except httpx.TransportError as e:
+            # Some errors, such as timeouts, can have an empty message
+            raise NetworkError(
+                f"Could not reach the SimpleFIN server: {str(e) or type(e).__name__}"
+            ) from None
+        except (httpx.RequestError, json.JSONDecodeError):
+            raise ServerError(
+                "The SimpleFIN server returned an invalid response."
+            ) from None
+
+
+@click.group(
+    cls=SimpleFINGroup,
+    epilog=f"""\b
+Exit codes:
+  {EXIT_ERROR}  Error, such as a missing or invalid access URL
+  {EXIT_USAGE}  Invalid command line usage
+  {EXIT_AUTH}  Setup token or access URL rejected
+  {EXIT_NETWORK}  Could not reach the SimpleFIN server
+  {EXIT_SERVER}  The SimpleFIN server returned an error or invalid response""",
+)
 def cli():
     client_logger.addHandler(_silence_client_warnings)
 
@@ -91,7 +162,13 @@ def load_access_url() -> str:
 )
 def setup(print_url: bool) -> None:
     setup_token = click.prompt("Please provide your setup token", type=str)
-    access_url = SimpleFINClient.get_access_url(setup_token)
+    try:
+        access_url = SimpleFINClient.get_access_url(setup_token)
+    # A token that isn't base64 for an HTTP URL was never valid
+    except (ValueError, httpx.InvalidURL, httpx.UnsupportedProtocol):
+        raise AuthError(
+            "The setup token is not valid. Copy it again from SimpleFIN Bridge."
+        ) from None
 
     console = Console()
     if not print_url:

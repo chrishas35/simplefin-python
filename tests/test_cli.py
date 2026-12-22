@@ -6,6 +6,7 @@ import json
 from collections.abc import Iterator
 from zoneinfo import ZoneInfo
 
+import httpx
 import keyring
 import pytest
 import pytest_httpx
@@ -14,6 +15,7 @@ from keyring.backend import KeyringBackend
 from keyring.errors import NoKeyringError, PasswordDeleteError
 
 from simplefin.cli import KEYRING_SERVICE, KEYRING_USERNAME, DateTimeEncoder, cli
+from simplefin.client import SimpleFINClient, SimpleFINError
 
 ACCESS_URL = "https://mock-simplefin/access"
 CENTRAL = ZoneInfo("America/Chicago")
@@ -297,6 +299,135 @@ def test_access_url_missing(
         "Error: No access URL found. "
         "Run `simplefin setup`, or set SIMPLEFIN_ACCESS_URL.\n"
     )
+
+
+def test_setup_token_rejected(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
+    claim_url = "https://mock-simplefin/claim"
+    httpx_mock.add_response(method="POST", url=claim_url, status_code=403)
+    setup_token = base64.b64encode(claim_url.encode("utf-8")).decode("utf-8")
+
+    result = runner.invoke(cli, ["setup"], input=f"{setup_token}\n")
+
+    assert result.exit_code == 3
+    assert result.stderr == (
+        "Error: The setup token was rejected. Setup tokens can only be used "
+        "once, so create a new one in SimpleFIN Bridge.\n"
+    )
+
+
+@pytest.mark.parametrize(
+    "setup_token",
+    [
+        "not a token",
+        base64.b64encode(b"\xff").decode("utf-8"),
+        base64.b64encode(b"not a url").decode("utf-8"),
+        base64.b64encode(b"https://example.com:abc").decode("utf-8"),
+    ],
+    ids=["not-base64", "not-utf8", "not-a-url", "invalid-url"],
+)
+def test_setup_token_invalid(runner: CliRunner, setup_token: str):
+    result = runner.invoke(cli, ["setup"], input=f"{setup_token}\n")
+
+    assert result.exit_code == 3
+    assert result.stderr == (
+        "Error: The setup token is not valid. Copy it again from SimpleFIN Bridge.\n"
+    )
+
+
+@pytest.mark.parametrize("status_code", [401, 403])
+def test_access_denied(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock, status_code: int
+):
+    httpx_mock.add_response(url=f"{ACCESS_URL}/info", status_code=status_code)
+
+    result = runner.invoke(cli, ["info"])
+
+    assert result.exit_code == 3
+    assert result.stderr == (
+        "Error: The SimpleFIN server denied access, so the access URL may have "
+        "been revoked. Run `simplefin setup` with a new setup token.\n"
+    )
+
+
+def test_http_error(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
+    httpx_mock.add_response(url=f"{ACCESS_URL}/info", status_code=500)
+
+    result = runner.invoke(cli, ["info"])
+
+    assert result.exit_code == 5
+    assert result.stderr == (
+        "Error: The SimpleFIN server returned HTTP 500 Internal Server Error.\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("error", "message"),
+    [
+        (httpx.ConnectError("connection refused"), "connection refused"),
+        (httpx.ReadTimeout(""), "ReadTimeout"),
+    ],
+    ids=["connect", "timeout"],
+)
+def test_network_error(
+    runner: CliRunner,
+    httpx_mock: pytest_httpx.HTTPXMock,
+    error: httpx.TransportError,
+    message: str,
+):
+    httpx_mock.add_exception(error, url=f"{ACCESS_URL}/info")
+
+    result = runner.invoke(cli, ["info"])
+
+    assert result.exit_code == 4
+    assert result.stderr == f"Error: Could not reach the SimpleFIN server: {message}\n"
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"text": "<html>Not JSON</html>"},
+        {"content": b"\x00", "headers": {"Content-Encoding": "gzip"}},
+    ],
+    ids=["not-json", "undecodable"],
+)
+def test_invalid_response(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock, response: dict
+):
+    httpx_mock.add_response(url=f"{ACCESS_URL}/info", **response)
+
+    result = runner.invoke(cli, ["info"])
+
+    assert result.exit_code == 5
+    assert result.stderr == (
+        "Error: The SimpleFIN server returned an invalid response.\n"
+    )
+
+
+@pytest.mark.parametrize("access_url", ["not a url", "https://example.com:abc"])
+def test_access_url_invalid(
+    runner: CliRunner, monkeypatch: pytest.MonkeyPatch, access_url: str
+):
+    monkeypatch.setenv("SIMPLEFIN_ACCESS_URL", access_url)
+
+    result = runner.invoke(cli, ["info"])
+
+    assert result.exit_code == 1
+    assert result.stderr == (
+        "Error: The access URL is invalid. "
+        "Run `simplefin setup`, or set SIMPLEFIN_ACCESS_URL.\n"
+    )
+
+
+def test_client_error(runner: CliRunner, monkeypatch: pytest.MonkeyPatch):
+    def get_info(self: SimpleFINClient) -> dict:
+        raise SimpleFINError("Something went wrong")
+
+    monkeypatch.setattr(SimpleFINClient, "get_info", get_info)
+
+    result = runner.invoke(cli, ["info"])
+
+    assert result.exit_code == 1
+    assert result.stderr == "Error: Something went wrong\n"
 
 
 def test_accounts_table(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
