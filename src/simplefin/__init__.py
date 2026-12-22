@@ -1,3 +1,4 @@
+from simplefin.async_client import AsyncSimpleFINClient
 from simplefin.cli import cli
 from simplefin.client import (
     ClientNotInitializedError,
@@ -11,6 +12,7 @@ from simplefin.models import Account, AccountSet, Holding, Organization, Transac
 __all__ = [
     "Account",
     "AccountSet",
+    "AsyncSimpleFINClient",
     "ClientNotInitializedError",
     "Holding",
     "InvalidSetupTokenError",

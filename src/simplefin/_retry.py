@@ -1,7 +1,7 @@
 """The decisions behind retrying a request, kept free of I/O.
 
-The sync client sleeps and sends around these functions. An async client can
-share them and only swap `time.sleep` for `asyncio.sleep`.
+The sync and async clients each sleep and send around these functions, only
+swapping `time.sleep` for `asyncio.sleep`.
 """
 
 import datetime as dt
@@ -72,3 +72,41 @@ def retry_delay(
     if rand is None:
         rand = random.random()
     return min(BACKOFF_BASE * 2**attempt, MAX_DELAY) * rand
+
+
+def plan_retry(
+    attempt: int,
+    retries: int,
+    *,
+    response: httpx.Response | None = None,
+    exc: Exception | None = None,
+) -> tuple[float, str] | None:
+    """Decide whether to retry a request that has just finished.
+
+    Args:
+        attempt: The try that just finished, starting at 0.
+        retries: How many retries the client allows.
+        response: The response, if the request got one.
+        exc: The exception, if it raised one the client retries.
+
+    Returns:
+        The seconds to wait and the reason to log, or None to stop and return
+        the response or raise the exception as is.
+    """
+    retry_after = None
+    if exc is not None:
+        reason = type(exc).__name__
+    else:
+        assert response is not None
+        if response.status_code not in RETRY_STATUSES:
+            return None
+        reason = f"status {response.status_code}"
+        retry_after = parse_retry_after(
+            response.headers.get("Retry-After"), dt.datetime.now(dt.UTC)
+        )
+    if attempt == retries:
+        return None
+    # A server that wants a longer wait than we'll make gets no retry, since an
+    # early one would only be refused
+    delay = retry_delay(attempt, retry_after)
+    return None if delay is None else (delay, reason)

@@ -5,6 +5,8 @@ Everything below can be imported from the `simplefin` package, for example
 
 ::: simplefin.SimpleFINClient
 
+::: simplefin.AsyncSimpleFINClient
+
 ## Models
 
 The client returns these models. Each is a frozen dataclass, built from an

@@ -1,4 +1,5 @@
 import datetime as dt
+import inspect
 import json
 import logging
 import time
@@ -10,12 +11,7 @@ from typing import Any, Self
 
 import httpx
 
-from simplefin._retry import (
-    RETRY_EXCEPTIONS,
-    RETRY_STATUSES,
-    parse_retry_after,
-    retry_delay,
-)
+from simplefin._retry import RETRY_EXCEPTIONS, plan_retry
 from simplefin.models import Account, AccountSet
 
 logger = logging.getLogger(__name__)
@@ -53,17 +49,125 @@ def midnight_timestamp(date: dt.date, tz: dt.tzinfo | None = None) -> int:
     return int(dt.datetime.combine(date, dt.time.min, tzinfo=tz).timestamp())
 
 
+def _check_initialized(client: httpx.Client | httpx.AsyncClient) -> None:
+    # httpx.URL is always truthy, so check its string form
+    if not client or not str(client.base_url):
+        raise ClientNotInitializedError(
+            "Client not initialized. Be sure you pass an access_url when initializing the client."
+        )
+
+
 def ensure_client_initialized(func):
+    """Raise `ClientNotInitializedError` before running a method that needs an
+    access URL. Works on both plain and `async def` methods."""
+    if inspect.iscoroutinefunction(func):
+
+        @wraps(func)
+        async def async_wrapper(self, *args, **kwargs):
+            _check_initialized(self.client)
+            return await func(self, *args, **kwargs)
+
+        return async_wrapper
+
     @wraps(func)
     def wrapper(self, *args, **kwargs):
-        # httpx.URL is always truthy, so check its string form
-        if not self.client or not str(self.client.base_url):
-            raise ClientNotInitializedError(
-                "Client not initialized. Be sure you pass an access_url when initializing the client."
-            )
+        _check_initialized(self.client)
         return func(self, *args, **kwargs)
 
     return wrapper
+
+
+# The helpers below build requests and read responses for both
+# `SimpleFINClient` and `AsyncSimpleFINClient`, so the two can't drift apart.
+
+
+def _client_options(access_url: str | None) -> dict[str, Any]:
+    """Return the `httpx` client arguments for an access URL."""
+    # Keep the access URL's credentials out of request URLs, so they can't leak
+    # into exception messages, tracebacks, or logs
+    url = httpx.URL(access_url or "")
+    auth = httpx.BasicAuth(url.username, url.password) if url.username else None
+    return {
+        "base_url": url.copy_with(userinfo=b""),
+        "auth": auth,
+        "timeout": DEFAULT_TIMEOUT,
+    }
+
+
+def _claim_url(setup_token: str) -> str:
+    return b64decode(setup_token).decode("utf-8")
+
+
+def _access_url_from_claim(response: httpx.Response) -> str:
+    if response.status_code == 403:
+        raise InvalidSetupTokenError("Invalid setup token")
+    else:
+        response.raise_for_status()
+    return response.text
+
+
+def _accounts_params(
+    account_id: str | None = None,
+    *,
+    balances_only: bool = False,
+    start_date: dt.date | None = None,
+    end_date: dt.date | None = None,
+    pending: bool = False,
+    tz: dt.tzinfo | None = None,
+) -> dict[str, str | int]:
+    """Return the query parameters for /accounts."""
+    if start_date is not None and end_date is not None and end_date < start_date:
+        raise ValueError("end_date must not be before start_date")
+
+    params: dict[str, str | int] = {}
+    if account_id is not None:
+        params["account"] = account_id
+    if balances_only:
+        params["balances-only"] = 1
+    params["version"] = PROTOCOL_VERSION
+    if start_date is not None:
+        params["start-date"] = midnight_timestamp(start_date, tz)
+    if end_date is not None:
+        # SimpleFIN's end-date is exclusive, so end at the following midnight
+        params["end-date"] = midnight_timestamp(end_date + dt.timedelta(days=1), tz)
+    if pending:
+        params["pending"] = 1
+    return params
+
+
+def _parse_accounts(response: httpx.Response) -> AccountSet:
+    """Read an /accounts response, and log the errors it reports."""
+    response.raise_for_status()
+    try:
+        account_set = AccountSet.from_dict(response.json())
+    # json.JSONDecodeError is a ValueError, but leave it to the caller
+    except json.JSONDecodeError:
+        raise
+    except (
+        AttributeError,
+        KeyError,
+        TypeError,
+        ValueError,
+        InvalidOperation,
+    ) as e:
+        raise UnexpectedResponseError(
+            f"The SimpleFIN server returned an unexpected response: {e!r}"
+        ) from e
+    for error in account_set.errors:
+        logger.warning("SimpleFIN error: %s", error)
+    return account_set
+
+
+def _log_retry(path: str, reason: str, attempt: int, retries: int, delay: float):
+    # Log the path, not the URL, which isn't safe to share
+    logger.warning(
+        "GET %s failed (%s); retry %d of %d in %.1fs",
+        path,
+        reason,
+        attempt + 1,
+        retries,
+        delay,
+    )
 
 
 class SimpleFINClient:
@@ -98,15 +202,7 @@ class SimpleFINClient:
             raise ValueError("retries must not be negative")
         self.retries = retries
         if http_client is None:
-            # Keep the access URL's credentials out of request URLs, so they
-            # can't leak into exception messages, tracebacks, or logs
-            url = httpx.URL(access_url or "")
-            auth = httpx.BasicAuth(url.username, url.password) if url.username else None
-            http_client = httpx.Client(
-                base_url=url.copy_with(userinfo=b""),
-                auth=auth,
-                timeout=DEFAULT_TIMEOUT,
-            )
+            http_client = httpx.Client(**_client_options(access_url))
             self._owns_client = True
         else:
             self._owns_client = False
@@ -155,19 +251,12 @@ class SimpleFINClient:
             ValueError: The setup token isn't valid base64.
             httpx.HTTPStatusError: The server returned another error status.
         """
-        claim_url = b64decode(setup_token).decode("utf-8")
+        claim_url = _claim_url(setup_token)
         if http_client is None:
             response = httpx.post(claim_url, timeout=DEFAULT_TIMEOUT)
         else:
             response = http_client.post(claim_url)
-
-        if response.status_code == 403:
-            raise InvalidSetupTokenError("Invalid setup token")
-        else:
-            response.raise_for_status()
-
-        access_url = response.text
-        return access_url
+        return _access_url_from_claim(response)
 
     def _get(self, path: str, **kwargs: Any) -> httpx.Response:
         """GET a path, retrying transient failures up to `retries` times.
@@ -176,62 +265,25 @@ class SimpleFINClient:
         caller raises the error as it would without retries.
         """
         for attempt in range(self.retries + 1):
-            retry_after = None
             try:
                 response = self.client.get(path, **kwargs)
             except RETRY_EXCEPTIONS as e:
-                if attempt == self.retries:
+                plan = plan_retry(attempt, self.retries, exc=e)
+                if plan is None:
                     raise
-                reason = type(e).__name__
             else:
-                if (
-                    response.status_code not in RETRY_STATUSES
-                    or attempt == self.retries
-                ):
+                plan = plan_retry(attempt, self.retries, response=response)
+                if plan is None:
                     return response
-                reason = f"status {response.status_code}"
-                retry_after = parse_retry_after(
-                    response.headers.get("Retry-After"), dt.datetime.now(dt.UTC)
-                )
-            delay = retry_delay(attempt, retry_after)
-            if delay is None:
-                # The server wants a longer wait than we'll make, and an early
-                # retry would only be refused, so give up with this response
-                return response
-            # Log the path, not the URL, which isn't safe to share
-            logger.warning(
-                "GET %s failed (%s); retry %d of %d in %.1fs",
-                path,
-                reason,
-                attempt + 1,
-                self.retries,
-                delay,
-            )
+            delay, reason = plan
+            _log_retry(path, reason, attempt, self.retries, delay)
             time.sleep(delay)
         raise AssertionError("unreachable")  # pragma: no cover
 
     def _get_accounts_response(self, params: dict[str, str | int]) -> AccountSet:
         """Request /accounts, recording and logging the errors it reports."""
-        response = self._get("/accounts", params=params)
-        response.raise_for_status()
-        try:
-            account_set = AccountSet.from_dict(response.json())
-        # json.JSONDecodeError is a ValueError, but leave it to the caller
-        except json.JSONDecodeError:
-            raise
-        except (
-            AttributeError,
-            KeyError,
-            TypeError,
-            ValueError,
-            InvalidOperation,
-        ) as e:
-            raise UnexpectedResponseError(
-                f"The SimpleFIN server returned an unexpected response: {e!r}"
-            ) from e
+        account_set = _parse_accounts(self._get("/accounts", params=params))
         self.errors = list(account_set.errors)
-        for error in self.errors:
-            logger.warning("SimpleFIN error: %s", error)
         return account_set
 
     @ensure_client_initialized
@@ -245,9 +297,7 @@ class SimpleFINClient:
             UnexpectedResponseError: The response can't be read as SimpleFIN
                 data.
         """
-        resp = self._get_accounts_response(
-            {"balances-only": 1, "version": PROTOCOL_VERSION}
-        )
+        resp = self._get_accounts_response(_accounts_params(balances_only=True))
         return list(resp.accounts)
 
     @ensure_client_initialized
@@ -265,7 +315,7 @@ class SimpleFINClient:
                 data.
         """
         resp = self._get_accounts_response(
-            {"account": account_id, "balances-only": 1, "version": PROTOCOL_VERSION}
+            _accounts_params(account_id, balances_only=True)
         )
         return resp.accounts[0] if resp.accounts else None
 
@@ -303,19 +353,9 @@ class SimpleFINClient:
             UnexpectedResponseError: The response can't be read as SimpleFIN
                 data.
         """
-        if start_date is not None and end_date is not None and end_date < start_date:
-            raise ValueError("end_date must not be before start_date")
-
-        params: dict[str, str | int] = {"version": PROTOCOL_VERSION}
-        if account_id is not None:
-            params["account"] = account_id
-        if start_date is not None:
-            params["start-date"] = midnight_timestamp(start_date, tz)
-        if end_date is not None:
-            # SimpleFIN's end-date is exclusive, so end at the following midnight
-            params["end-date"] = midnight_timestamp(end_date + dt.timedelta(days=1), tz)
-        if pending:
-            params["pending"] = 1
+        params = _accounts_params(
+            account_id, start_date=start_date, end_date=end_date, pending=pending, tz=tz
+        )
         return self._get_accounts_response(params)
 
     @ensure_client_initialized
