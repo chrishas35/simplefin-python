@@ -38,7 +38,7 @@ whenever you enter the directory.
 CI runs these on every pull request:
 
 ```
-uv run pytest          # tests, with coverage
+uv run pytest          # tests, with coverage, and docstring warnings
 uv run ruff format     # format the code (CI runs it with --check)
 uv run ruff check      # lint
 uv run ty check        # type check
@@ -116,7 +116,10 @@ The [API reference](https://chrishas35.github.io/simplefin-python/library/refere
 is generated from the docstrings in `src/simplefin` by
 [mkdocstrings](https://mkdocstrings.github.io/python/). Write docstrings in
 [Google style](https://mkdocstrings.github.io/griffe/reference/docstrings/#google-style),
-with `Args`, `Returns` and `Raises` sections where they help.
+with `Args`, `Returns` and `Raises` sections where they help. The docs build
+doesn't fail on docstring problems, such as an `Args` entry for a parameter that
+doesn't exist, so `tests/test_docstrings.py` parses every docstring with
+[griffe](https://mkdocstrings.github.io/griffe/) and fails on any warning.
 
 ## Pull requests
 

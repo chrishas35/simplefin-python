@@ -893,6 +893,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "cogapp" },
+    { name = "griffelib" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "pytest-httpx" },
@@ -917,6 +918,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "cogapp", specifier = ">=3.6.1" },
+    { name = "griffelib", specifier = ">=2.5.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
     { name = "pytest-httpx", specifier = ">=0.36.2" },
