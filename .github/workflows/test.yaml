@@ -43,7 +43,9 @@ jobs:
     needs: build-package
     permissions:
       contents: read # check out the repository
-    # Pre-release Pythons are allowed to fail without failing the workflow
+    # Pre-release Pythons are allowed to fail without failing the workflow.
+    # Their Python, install and test steps warn instead of failing (below), so
+    # the job only goes red when the runner setup itself fails.
     continue-on-error: ${{ matrix.experimental == true }}
     strategy:
       fail-fast: false
@@ -95,22 +97,46 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Set up Python
+        id: python
         # Install a uv-managed Python so the latest patch release is used
         # instead of an older system Python on the runner
+        continue-on-error: ${{ matrix.experimental == true }}
         run: uv python install
 
       - name: Install dependencies and the wheel
+        id: install
+        if: ${{ steps.python.outcome == 'success' }}
+        # Pre-release Pythons often lack builds of our dependencies at first
+        continue-on-error: ${{ matrix.experimental == true }}
         run: |
           uv sync --no-install-project
           uv pip install --no-deps dist/*.whl
 
       - name: Run tests
+        id: tests
+        if: ${{ steps.install.outcome == 'success' }}
         env:
           COVERAGE_FILE: .coverage.${{ matrix.os }}-${{ matrix.python-version }}
+        continue-on-error: ${{ matrix.experimental == true }}
         # The coverage job enforces the floor on the combined data
         run: uv run --no-sync pytest --cov-fail-under=0
 
+      - name: Warn about pre-release failures
+        if: >-
+          ${{ steps.python.outcome == 'failure'
+          || steps.install.outcome == 'failure'
+          || steps.tests.outcome == 'failure' }}
+        env:
+          PYTHON_VERSION: ${{ matrix.python-version }}
+          FAILED_STEP: >-
+            ${{ steps.python.outcome == 'failure' && 'Setting up Python'
+            || steps.install.outcome == 'failure' && 'Installing dependencies'
+            || 'The tests' }}
+        run: echo "::warning title=Python $PYTHON_VERSION::$FAILED_STEP failed on pre-release Python $PYTHON_VERSION"
+
       - name: Upload coverage data
+        # Leave out coverage from failed pre-release runs
+        if: ${{ steps.tests.outcome == 'success' }}
         uses: actions/upload-artifact@v7.0.2
         with:
           name: coverage-data-${{ matrix.os }}-${{ matrix.python-version }}
