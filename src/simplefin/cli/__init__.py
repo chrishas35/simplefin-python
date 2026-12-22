@@ -16,6 +16,7 @@ from rich.table import Table
 from rich.text import Text
 
 from simplefin.client import SimpleFINClient
+from simplefin.client import logger as client_logger
 
 DEFAULT_LOOKBACK_DAYS = 7
 
@@ -24,7 +25,9 @@ KEYRING_SERVICE = "simplefin-python"
 KEYRING_USERNAME = "access_url"
 
 # Commands print the server's errors themselves, after their output, so this
-# keeps Python's last-resort handler from also printing the client's warnings
+# keeps Python's last-resort handler from also printing the client's warnings.
+# It only covers the client's logger, and records still propagate to any
+# handlers an application configures.
 _silence_client_warnings = logging.NullHandler()
 
 
@@ -53,7 +56,7 @@ class DateTimeEncoder(json.JSONEncoder):
 
 @click.group()
 def cli():
-    logging.getLogger("simplefin").addHandler(_silence_client_warnings)
+    client_logger.addHandler(_silence_client_warnings)
 
 
 def echo_errors(client: SimpleFINClient) -> None:
