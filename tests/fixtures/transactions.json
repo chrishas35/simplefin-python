@@ -22,7 +22,9 @@
           "amount": "-50.00",
           "description": "Fishing bait",
           "payee": "John's Fishin Shack",
-          "memo": "JOHNS FISHIN SHACK BAIT"
+          "memo": "JOHNS FISHIN SHACK BAIT",
+          "transacted_at": 1736496000,
+          "mcc": "5812"
         },
         {
           "id": "1736524800",
@@ -30,7 +32,9 @@
           "amount": "-90.00",
           "description": "Grocery store",
           "payee": "Grocery store",
-          "memo": "LOCAL GROCER STORE #1133"
+          "memo": "LOCAL GROCER STORE #1133",
+          "transacted_at": 1736524800,
+          "mcc": "5411"
         },
         {
           "id": "1736582400",
@@ -38,7 +42,9 @@
           "amount": "-55.50",
           "description": "Fishing bait",
           "payee": "John's Fishin Shack",
-          "memo": "JOHNS FISHIN SHACK BAIT"
+          "memo": "JOHNS FISHIN SHACK BAIT",
+          "transacted_at": 1736582400,
+          "mcc": "5812"
         },
         {
           "id": "1736611200",
@@ -46,7 +52,9 @@
           "amount": "-85.50",
           "description": "Grocery store",
           "payee": "Grocery store",
-          "memo": "LOCAL GROCER STORE #1133"
+          "memo": "LOCAL GROCER STORE #1133",
+          "transacted_at": 1736611200,
+          "mcc": "5411"
         }
       ],
       "holdings": [
