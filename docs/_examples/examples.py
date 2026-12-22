@@ -1,18 +1,18 @@
-"""Generate the README examples from saved SimpleFIN demo bridge responses.
+"""Generate the docs examples from saved SimpleFIN demo bridge responses.
 
-The cog blocks in README.md run the CLI against the responses in
-docs/demo-responses through httpx.MockTransport, so every run gives the same
-output without network access. To refresh the examples with newer demo data,
-re-save the responses and then regenerate the whole README:
+The cog blocks in the docs pages run the CLI against the responses in
+docs/_examples/demo-responses through httpx.MockTransport, so every run gives
+the same output without network access. To refresh the examples with newer demo
+data, re-save the responses and then regenerate the pages:
 
-    uv run python docs/readme_examples.py refresh
-    uv run cog -r -I docs README.md
+    uv run python docs/_examples/examples.py refresh
+    uv run cog -r -I docs/_examples docs/cli/*.md
 
 `check` compares the shape of the saved responses, and of the test fixtures,
 with live responses from the demo bridge, and fails when the bridge adds,
 removes or retypes a field:
 
-    uv run python docs/readme_examples.py check
+    uv run python docs/_examples/examples.py check
 """
 
 import argparse
@@ -31,7 +31,7 @@ from click.testing import CliRunner
 from simplefin.client import PROTOCOL_VERSION
 
 DEMO_ACCESS_URL = "https://demo:demo@beta-bridge.simplefin.org/simplefin"
-ROOT = Path(__file__).parent.parent
+ROOT = Path(__file__).parents[2]
 RESPONSES = Path(__file__).parent / "demo-responses"
 FIXTURES = ROOT / "tests" / "fixtures"
 
@@ -47,7 +47,7 @@ REQUESTS: dict[str, tuple[str, dict[str, str]]] = {
 }
 IGNORED_PARAMS = {"version", "start-date", "end-date"}
 
-# The saved responses that the README examples use
+# The saved responses that the docs examples use
 EXAMPLES = [
     "info",
     "accounts",
@@ -74,7 +74,7 @@ def saved_responses() -> Generator[CliRunner]:
     """Yield a CLI runner whose requests get the saved responses.
 
     Raises when the CLI made a request with no saved response, so cog fails
-    instead of writing the error into the README.
+    instead of writing the error into the docs.
     """
     missing: list[httpx.URL] = []
 
@@ -127,7 +127,7 @@ def demo_client() -> httpx.Client:
 
 
 def refresh() -> None:
-    """Save the demo bridge's current responses for the README examples."""
+    """Save the demo bridge's current responses for the docs examples."""
     with demo_client() as client:
         for name in EXAMPLES:
             resp = fetch(client, name)

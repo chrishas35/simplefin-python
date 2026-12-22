@@ -15,3 +15,9 @@ wheels/
 # Coverage
 .coverage
 .coverage.*
+
+# Docs site build output
+site/
+
+# Wrangler state from local docs previews
+.wrangler/
