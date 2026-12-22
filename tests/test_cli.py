@@ -4,6 +4,7 @@ import datetime as dt
 import io
 import json
 from collections.abc import Iterator
+from importlib.metadata import version
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -112,6 +113,13 @@ def transactions_url(
     start_date = dt.datetime.now(tz).date() - dt.timedelta(days=lookback_days)
     start = int(dt.datetime.combine(start_date, dt.time.min, tzinfo=tz).timestamp())
     return f"{ACCESS_URL}/accounts?account={account_id}&start-date={start}&version=1"
+
+
+def test_version(runner: CliRunner):
+    result = runner.invoke(cli, ["--version"])
+
+    assert result.exit_code == 0
+    assert result.output == f"simplefin, version {version('simplefin')}\n"
 
 
 def mock_claim(httpx_mock: pytest_httpx.HTTPXMock) -> str:
