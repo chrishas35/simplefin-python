@@ -2,7 +2,8 @@
 
 The `simplefin` package includes `SimpleFINClient`, a client for the SimpleFIN
 Bridge API. This guide covers connecting to SimpleFIN Bridge, reading accounts
-and transactions, choosing which transactions to fetch, and handling errors.
+and transactions, choosing which transactions to fetch, retrying failed requests, and handling
+errors.
 The
 [API reference](reference.md) documents every method and argument.
 
@@ -127,6 +128,45 @@ Some things to know about ranges:
 
 Pass `pending=True` to include pending transactions, when the server supports
 them.
+
+## Retry failed requests
+
+SimpleFIN Bridge limits how often you can send requests, and sometimes
+returns a temporary error. By default the client sends each request once.
+Pass `retries` to try again:
+
+```python
+with SimpleFINClient(access_url, retries=3) as client:
+    accounts = client.get_accounts()
+```
+
+With `retries=3`, a request is sent up to four times. The client retries when:
+
+- **The status is 429, 500, 502, 503 or 504.** Other statuses, such as 401 or
+  404, won't change on a second try, so they raise at once.
+- **The request times out or the connection fails.** This covers
+  `httpx.TimeoutException`, `httpx.NetworkError` and
+  `httpx.RemoteProtocolError`.
+
+Some things to know about retries:
+
+- **Only reads retry.** Every request the client makes is a GET, which is safe
+  to repeat. `get_access_url` sends a POST to claim a setup token, and never
+  retries.
+- **Waits grow each time.** The client waits up to 0.5 seconds before the
+  first retry, then up to 1, 2, 4 and so on, picking a random time in that
+  range so many clients don't retry together.
+- **`Retry-After` wins.** If the server sends a `Retry-After` header, as
+  seconds or an HTTP date, the client waits that long instead.
+- **No wait is longer than 60 seconds.**
+- **The last error is raised.** When every try fails, you get the same
+  `httpx.HTTPStatusError` or `httpx.TransportError` as without retries.
+- **A client you pass in retries too.** `retries` applies to requests made
+  through `http_client`.
+
+The client logs each retry as a warning on the `simplefin.client` logger,
+with the request's path but not its URL, so the Access URL's credentials stay
+out of your logs.
 
 ## Handle errors
 
