@@ -1,0 +1,46 @@
+name: Demo Bridge
+
+# The README examples and the test fixtures are saved SimpleFIN demo bridge
+# responses, so check they still have the shape the live bridge returns
+on:
+  schedule:
+    - cron: "17 13 * * 1" # Mondays
+  pull_request:
+    paths:
+      - docs/demo-responses/**
+      - docs/readme_examples.py
+      - tests/fixtures/**
+  workflow_dispatch:
+
+env:
+  UV_LOCKED: "1" # fail if uv.lock is out of date with pyproject.toml
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check Saved Responses
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read # check out the repository
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install the project
+        run: uv sync
+
+      - name: Compare with the demo bridge
+        run: uv run --no-sync python docs/readme_examples.py check

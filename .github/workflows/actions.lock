@@ -12,6 +12,9 @@ workflows:
         - 'release-drafter/release-drafter@v8.0.0'
     '.github/workflows/check-pr.yaml':
         - 'release-drafter/release-drafter@v8.0.0'
+    '.github/workflows/demo-bridge.yaml':
+        - 'actions/checkout@v7.0.1'
+        - 'astral-sh/setup-uv@v10.4.2'
     '.github/workflows/publish.yaml':
         - 'actions/download-artifact@v8.0.2'
         - 'pypa/gh-action-pypi-publish@v1.14.3'

@@ -41,16 +41,18 @@ each problem as a warning and keeps the latest ones in `SimpleFINClient.errors`.
 
 Examples below leverage the SimpleFIN Bridge Demo Access URL of `https://demo:demo@beta-bridge.simplefin.org/simplefin`. Real world Account IDs will be in the format of `ACT-[guid]`.
 
+<!-- The examples are generated with cog from saved demo bridge responses.
+See docs/readme_examples.py for how to refresh them. -->
+
 #### Get accounts
 
 `simplefin accounts [--format FORMAT]`
 
 <!-- [[[cog
-import cog
+import readme_examples
 from simplefin import cli
-from click.testing import CliRunner
-runner = CliRunner()
-result = runner.invoke(cli, ["accounts"])
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["accounts"])
 cog.out(
     "```\n❯ simplefin accounts\n{}```".format(result.output)
 )
@@ -61,8 +63,8 @@ cog.out(
 ┏━━━━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━┓
 ┃ Institution    ┃ Account                 ┃ Balance   ┃ Account ID         ┃
 ┡━━━━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━┩
-│ SimpleFIN Demo │ SimpleFIN Savings       │ 114685.51 │ Demo Savings       │
-│ SimpleFIN Demo │ SimpleFIN Checking      │ 25035.51  │ Demo Checking      │
+│ SimpleFIN Demo │ SimpleFIN Savings       │ 114405.51 │ Demo Savings       │
+│ SimpleFIN Demo │ SimpleFIN Checking      │ 24668.87  │ Demo Checking      │
 │ SimpleFIN Demo │ SimpleFIN Empty Account │ 0.00      │ Demo Empty Account │
 └────────────────┴─────────────────────────┴───────────┴────────────────────┘
 ```
@@ -71,11 +73,10 @@ cog.out(
 ##### JSON output
 
 <!-- [[[cog
-import cog
+import readme_examples
 from simplefin import cli
-from click.testing import CliRunner
-runner = CliRunner()
-result = runner.invoke(cli, ["accounts", "--format", "json"])
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["accounts", "--format", "json"])
 cog.out(
     "```\n❯ simplefin accounts --format json\n{}```".format(result.output)
 )
@@ -87,9 +88,9 @@ cog.out(
         "id": "Demo Savings",
         "name": "SimpleFIN Savings",
         "currency": "USD",
-        "balance": "114685.51",
-        "available-balance": "114685.51",
-        "balance-date": 1797811200,
+        "balance": "114405.51",
+        "available-balance": "114405.51",
+        "balance-date": 1797984000,
         "transactions": [],
         "holdings": [],
         "org": {
@@ -104,9 +105,9 @@ cog.out(
         "id": "Demo Checking",
         "name": "SimpleFIN Checking",
         "currency": "USD",
-        "balance": "25035.51",
-        "available-balance": "25035.51",
-        "balance-date": 1797811200,
+        "balance": "24668.87",
+        "available-balance": "24668.87",
+        "balance-date": 1797984000,
         "transactions": [],
         "holdings": [],
         "org": {
@@ -123,7 +124,7 @@ cog.out(
         "currency": "USD",
         "balance": "0.00",
         "available-balance": "0.00",
-        "balance-date": 1797811200,
+        "balance-date": 1797984000,
         "transactions": [],
         "holdings": [],
         "org": {
@@ -158,11 +159,10 @@ the table shows that date when it's available and the posting date otherwise.
 SimpleFIN Bridge limits each request to 90 days and caps longer ranges.
 
 <!-- [[[cog
-import cog
+import readme_examples
 from simplefin import cli
-from click.testing import CliRunner
-runner = CliRunner()
-result = runner.invoke(cli, ["transactions", "Demo Savings", "--lookback-days", 1])
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["transactions", "Demo Savings", "--timezone", "UTC"])
 cog.out(
     "```\n❯ simplefin transactions \"Demo Savings\"\n{}```".format(result.output)
 )
@@ -174,10 +174,10 @@ cog.out(
 ┏━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
 ┃ Date        ┃ Payee               ┃ Amount  ┃
 ┡━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│ 21 Dec 2026 │ John's Fishin Shack │ -105.50 │
-│ 21 Dec 2026 │ Grocery store       │ -35.50  │
 │ 22 Dec 2026 │ John's Fishin Shack │ -110.00 │
 │ 22 Dec 2026 │ Grocery store       │ -30.00  │
+│ 23 Dec 2026 │ John's Fishin Shack │ -115.50 │
+│ 23 Dec 2026 │ Grocery store       │ -25.50  │
 └─────────────┴─────────────────────┴─────────┘
 ```
 <!-- [[[end]]] -->
@@ -185,11 +185,10 @@ cog.out(
 ##### JSON output
 
 <!-- [[[cog
-import cog
+import readme_examples
 from simplefin import cli
-from click.testing import CliRunner
-runner = CliRunner()
-result = runner.invoke(cli, ["transactions", "Demo Savings", "--format", "json", "--lookback-days", 1])
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["transactions", "Demo Savings", "--format", "json"])
 cog.out(
     "```\n❯ simplefin transactions \"Demo Savings\" --format json\n{}```".format(result.output)
 )
@@ -203,68 +202,48 @@ cog.out(
             "id": "Demo Savings",
             "name": "SimpleFIN Savings",
             "currency": "USD",
-            "balance": "114685.51",
-            "available-balance": "114685.51",
-            "balance-date": 1797811200,
+            "balance": "114405.51",
+            "available-balance": "114405.51",
+            "balance-date": 1797984000,
             "transactions": [
                 {
-                    "id": "1797688800",
-                    "posted": 1797688800,
-                    "amount": "-95.50",
+                    "id": "1797926400",
+                    "posted": 1797926400,
+                    "amount": "-110.00",
                     "description": "Fishing bait",
                     "payee": "John's Fishin Shack",
                     "memo": "JOHNS FISHIN SHACK BAIT",
-                    "transacted_at": 1797688800,
+                    "transacted_at": 1797926400,
                     "mcc": "5812"
                 },
                 {
-                    "id": "1797717600",
-                    "posted": 1797717600,
-                    "amount": "-45.50",
+                    "id": "1797955200",
+                    "posted": 1797955200,
+                    "amount": "-30.00",
                     "description": "Grocery store",
                     "payee": "Grocery store",
                     "memo": "LOCAL GROCER STORE #1133",
-                    "transacted_at": 1797717600,
+                    "transacted_at": 1797955200,
                     "mcc": "5411"
                 },
                 {
-                    "id": "1797775200",
-                    "posted": 1797775200,
-                    "amount": "-100.00",
+                    "id": "1798012800",
+                    "posted": 1798012800,
+                    "amount": "-115.50",
                     "description": "Fishing bait",
                     "payee": "John's Fishin Shack",
                     "memo": "JOHNS FISHIN SHACK BAIT",
-                    "transacted_at": 1797775200,
+                    "transacted_at": 1798012800,
                     "mcc": "5812"
                 },
                 {
-                    "id": "1797804000",
-                    "posted": 1797804000,
-                    "amount": "-40.00",
+                    "id": "1798041600",
+                    "posted": 1798041600,
+                    "amount": "-25.50",
                     "description": "Grocery store",
                     "payee": "Grocery store",
                     "memo": "LOCAL GROCER STORE #1133",
-                    "transacted_at": 1797804000,
-                    "mcc": "5411"
-                },
-                {
-                    "id": "1797861600",
-                    "posted": 1797861600,
-                    "amount": "-105.50",
-                    "description": "Fishing bait",
-                    "payee": "John's Fishin Shack",
-                    "memo": "JOHNS FISHIN SHACK BAIT",
-                    "transacted_at": 1797861600,
-                    "mcc": "5812"
-                },
-                {
-                    "id": "1797890400",
-                    "posted": 1797890400,
-                    "amount": "-35.50",
-                    "description": "Grocery store",
-                    "payee": "Grocery store",
-                    "memo": "LOCAL GROCER STORE #1133",
-                    "transacted_at": 1797890400,
+                    "transacted_at": 1798041600,
                     "mcc": "5411"
                 }
             ],
@@ -297,11 +276,10 @@ cog.out(
 ##### All accounts
 
 <!-- [[[cog
-import cog
+import readme_examples
 from simplefin import cli
-from click.testing import CliRunner
-runner = CliRunner()
-result = runner.invoke(cli, ["transactions", "--lookback-days", 1])
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["transactions", "--timezone", "UTC"])
 cog.out(
     "```\n❯ simplefin transactions\n{}```".format(result.output)
 )
@@ -313,20 +291,20 @@ cog.out(
 ┏━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
 ┃ Date        ┃ Payee               ┃ Amount  ┃
 ┡━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│ 21 Dec 2026 │ John's Fishin Shack │ -105.50 │
-│ 21 Dec 2026 │ Grocery store       │ -35.50  │
 │ 22 Dec 2026 │ John's Fishin Shack │ -110.00 │
 │ 22 Dec 2026 │ Grocery store       │ -30.00  │
+│ 23 Dec 2026 │ John's Fishin Shack │ -115.50 │
+│ 23 Dec 2026 │ Grocery store       │ -25.50  │
 └─────────────┴─────────────────────┴─────────┘
       Transactions for SimpleFIN Checking      
            Account ID: Demo Checking           
 ┏━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
 ┃ Date        ┃ Payee               ┃ Amount  ┃
 ┡━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│ 21 Dec 2026 │ John's Fishin Shack │ -137.74 │
-│ 21 Dec 2026 │ Grocery store       │ -45.58  │
 │ 22 Dec 2026 │ John's Fishin Shack │ -143.39 │
 │ 22 Dec 2026 │ Grocery store       │ -39.93  │
+│ 23 Dec 2026 │ John's Fishin Shack │ -150.05 │
+│ 23 Dec 2026 │ Grocery store       │ -32.27  │
 └─────────────┴─────────────────────┴─────────┘
 ```
 <!-- [[[end]]] -->
@@ -337,21 +315,10 @@ Use `--pending` to include pending transactions when the server supports them.
 The table displays `Pending` in place of a posting date for those rows.
 
 <!-- [[[cog
-import cog
-from unittest import mock
+import readme_examples
 from simplefin import cli
-from simplefin.client import SimpleFINClient
-from click.testing import CliRunner
-runner = CliRunner()
-get_transactions = SimpleFINClient.get_transactions
-def with_pending(self, *args, **kwargs):
-    # The demo bridge has no pending transactions, so mark the latest one pending
-    resp = get_transactions(self, *args, **kwargs)
-    latest = max(resp["accounts"][0]["transactions"], key=lambda txn: txn["posted"])
-    latest.update(posted=0, pending=True)
-    return resp
-with mock.patch.object(SimpleFINClient, "get_transactions", with_pending):
-    result = runner.invoke(cli, ["transactions", "Demo Savings", "--lookback-days", 1, "--pending"])
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["transactions", "Demo Savings", "--pending", "--timezone", "UTC"])
 cog.out(
     "```\n❯ simplefin transactions \"Demo Savings\" --pending\n{}```".format(result.output)
 )
@@ -363,10 +330,10 @@ cog.out(
 ┏━━━━━━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━┳━━━━━━━━━┓
 ┃ Date        ┃ Payee               ┃ Amount  ┃
 ┡━━━━━━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━╇━━━━━━━━━┩
-│ 21 Dec 2026 │ John's Fishin Shack │ -105.50 │
-│ 21 Dec 2026 │ Grocery store       │ -35.50  │
 │ 22 Dec 2026 │ John's Fishin Shack │ -110.00 │
-│ Pending     │ Grocery store       │ -30.00  │
+│ 22 Dec 2026 │ Grocery store       │ -30.00  │
+│ 23 Dec 2026 │ John's Fishin Shack │ -115.50 │
+│ Pending     │ Grocery store       │ -25.50  │
 └─────────────┴─────────────────────┴─────────┘
 ```
 <!-- [[[end]]] -->
@@ -376,11 +343,10 @@ cog.out(
 `simplefin info [--format FORMAT]`
 
 <!-- [[[cog
-import cog
+import readme_examples
 from simplefin import cli
-from click.testing import CliRunner
-runner = CliRunner()
-result = runner.invoke(cli, ["info"])
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["info"])
 cog.out(
     "```\n❯ simplefin info\n{}```".format(result.output)
 )
@@ -399,11 +365,10 @@ cog.out(
 ##### JSON output
 
 <!-- [[[cog
-import cog
+import readme_examples
 from simplefin import cli
-from click.testing import CliRunner
-runner = CliRunner()
-result = runner.invoke(cli, ["info", "--format", "json"])
+with readme_examples.saved_responses() as runner:
+    result = runner.invoke(cli, ["info", "--format", "json"])
 cog.out(
     "```\n❯ simplefin info --format json\n{}```".format(result.output)
 )
