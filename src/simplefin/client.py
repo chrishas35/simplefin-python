@@ -63,12 +63,6 @@ class SimpleFINClient:
             created from `access_url`, which is then ignored. It must already
             have the Access URL as its base URL and its credentials as
             authentication, and you are responsible for closing it.
-
-    Attributes:
-        errors: The errors SimpleFIN reported in the last accounts or
-            transactions response, such as a connection that needs
-            re-authenticating, whose data may be missing or out of date. Each
-            is also logged as a warning.
     """
 
     def __init__(
@@ -81,16 +75,20 @@ class SimpleFINClient:
             # can't leak into exception messages, tracebacks, or logs
             url = httpx.URL(access_url or "")
             auth = httpx.BasicAuth(url.username, url.password) if url.username else None
-            self.client = httpx.Client(
+            http_client = httpx.Client(
                 base_url=url.copy_with(userinfo=b""),
                 auth=auth,
                 timeout=DEFAULT_TIMEOUT,
             )
             self._owns_client = True
         else:
-            self.client = http_client
             self._owns_client = False
+        self.client: httpx.Client = http_client
+        """The `httpx.Client` that sends requests."""
         self.errors: list[str] = []
+        """The errors SimpleFIN reported in the last accounts or transactions
+        response, such as a connection that needs re-authenticating, whose data
+        may be missing or out of date. Each is also logged as a warning."""
 
     def close(self) -> None:
         """Close the HTTP client if this instance created it."""

@@ -54,6 +54,9 @@ toggle.name = "Switch to system preference"
 # API reference generated from docstrings by mkdocstrings
 [project.plugins.mkdocstrings.handlers.python]
 paths = ["src"]
+# Link standard library types, such as datetime.date, to Python's docs. HTTPX
+# doesn't publish an inventory, so httpx.Client stays unlinked.
+inventories = ["https://docs.python.org/3/objects.inv"]
 
 [project.plugins.mkdocstrings.handlers.python.options]
 docstring_style = "google"
@@ -65,7 +68,15 @@ show_root_heading = true
 show_root_full_path = false
 show_signature_annotations = true
 separate_signature = true
+signature_crossrefs = true
+# List public members even without a docstring, so a missing one shows
+show_if_no_docstring = true
 show_symbol_type_heading = true
 show_symbol_type_toc = true
+# Parameters, returns and raises as lists, which read better than tables on
+# narrow screens
+docstring_section_style = "list"
+# Attribute values are implementation details, such as `client = http_client`
+show_attribute_values = false
 # Leave out private members and the context manager methods
 filters = ["!^_"]
