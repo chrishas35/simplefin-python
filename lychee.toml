@@ -1,0 +1,8 @@
+# lychee configuration https://lychee.cli.rs/guides/config/, used by the
+# scheduled link check in .github/workflows/links.yaml
+
+# Skip localhost links, such as the local preview in CONTRIBUTING.md
+exclude_loopback = true
+# Sites that rate-limit, such as Read the Docs, answer 429; that isn't a
+# broken link, so only fail on the other error statuses
+accept = ["200..=299", "429"]
