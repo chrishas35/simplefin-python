@@ -33,6 +33,7 @@ dependencies = [
 ]
 
 [project.urls]
+Documentation = "https://simplefin-python.readthedocs.io/"
 Source = "https://github.com/chrishas35/simplefin-python"
 Issues = "https://github.com/chrishas35/simplefin-python/issues"
 Changelog = "https://github.com/chrishas35/simplefin-python/releases"
@@ -52,6 +53,9 @@ dev = [
     "pytest-httpx>=0.36.2",
     "ruff>=0.17.8",
     "ty>=1.5.0",
+]
+docs = [
+    "zensical>=0.1.7",
 ]
 
 [tool.hatch.version]

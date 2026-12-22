@@ -1,14 +1,14 @@
 name: Demo Bridge
 
-# The README examples and the test fixtures are saved SimpleFIN demo bridge
+# The docs examples and the test fixtures are saved SimpleFIN demo bridge
 # responses, so check they still have the shape the live bridge returns
 on:
   schedule:
     - cron: "17 13 * * 1" # Mondays
   pull_request:
     paths:
-      - docs/demo-responses/**
-      - docs/readme_examples.py
+      - docs/_examples/demo-responses/**
+      - docs/_examples/examples.py
       - tests/fixtures/**
   workflow_dispatch:
 
@@ -43,4 +43,4 @@ jobs:
         run: uv sync
 
       - name: Compare with the demo bridge
-        run: uv run --no-sync python docs/readme_examples.py check
+        run: uv run --no-sync python docs/_examples/examples.py check

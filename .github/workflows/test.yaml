@@ -213,10 +213,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: uv run ruff check --output-format=github
 
-      - name: Check the README examples are up to date
-        # The examples come from saved responses (see docs/readme_examples.py)
+      - name: Check the docs examples are up to date
+        # The examples come from saved responses (see docs/_examples/examples.py)
         if: ${{ !cancelled() }}
-        run: uv run cog --check -I docs README.md
+        run: uv run cog --check -I docs/_examples docs/cli/*.md
 
   typecheck:
     name: Type Check

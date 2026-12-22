@@ -15,3 +15,6 @@ wheels/
 # Coverage
 .coverage
 .coverage.*
+
+# Docs site build output
+site/
