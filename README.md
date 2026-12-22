@@ -28,9 +28,10 @@ when it's set, and the one in your keychain otherwise.
 
 Use `simplefin accounts --format csv > accounts.csv` or
 `simplefin transactions ACCOUNT_ID --format csv > transactions.csv` for a header
-and one row per record. Posted dates use UTC (YYYY-MM-DD). Unposted dates
-are blank. Import identifiers and descriptions as text in spreadsheets to
-avoid interpreting their contents as numbers or formulas.
+and one row per record. Posted dates (YYYY-MM-DD) use your system's time zone,
+or the one given with `--timezone`. Unposted dates are blank. Import
+identifiers and descriptions as text in spreadsheets to avoid interpreting their
+contents as numbers or formulas.
 
 When SimpleFIN reports a problem, such as a connection that needs
 re-authenticating, `accounts` and `transactions` print it to stderr as a
