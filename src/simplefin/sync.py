@@ -63,11 +63,16 @@ class SyncState:
 
     accounts: Mapping[str, AccountState] = field(default_factory=dict)
     """The state of each account, by account ID. Don't change it."""
+    overlap: dt.timedelta = DEFAULT_OVERLAP
+    """The overlap the IDs in `accounts` were forgotten with. A sync never
+    reports a transaction older than this before an account's cursor, since it
+    can't tell whether it has seen it."""
 
     def to_dict(self) -> dict[str, Any]:
         """Return the state as a dictionary that can be saved as JSON."""
         return {
             "version": STATE_VERSION,
+            "overlap": int(self.overlap.total_seconds()),
             "accounts": {
                 account_id: {
                     "cursor": _timestamp(state.cursor),
@@ -96,7 +101,11 @@ class SyncState:
                         },
                     )
                     for account_id, state in data["accounts"].items()
-                }
+                },
+                # Not in a state saved before this field was added
+                overlap=dt.timedelta(
+                    seconds=data.get("overlap", DEFAULT_OVERLAP.total_seconds())
+                ),
             )
         except (AttributeError, KeyError, TypeError) as e:
             raise ValueError(f"Invalid sync state: {e!r}") from e
@@ -192,7 +201,8 @@ def merge(
         first_cursor: The cursor for an account that isn't in the state yet.
             It's where the request for that account started.
         overlap: How far before each cursor the next sync will start. The
-            state forgets older transaction IDs.
+            state forgets older transaction IDs. If it's larger than the
+            state's, the difference takes effect from the following sync.
 
     Returns:
         The result, holding the new state.
@@ -215,7 +225,11 @@ def merge(
                 raise ValueError(f"A transaction in account {account.id} has no ID")
             # An account is fetched from the earliest account's window, so
             # skip what's older than its own, which it has already covered
-            if previous and txn_time(txn) < previous.cursor - overlap:
+            # IDs older than the state's overlap are forgotten, so a larger
+            # overlap can't bring them back as new
+            if previous and txn_time(txn) < previous.cursor - min(
+                overlap, state.overlap
+            ):
                 continue
             if txn.id in seen:
                 continue
@@ -237,5 +251,5 @@ def merge(
         pending=tuple(pending),
         accounts=account_set.accounts,
         errors=account_set.errors,
-        state=SyncState(accounts=accounts),
+        state=SyncState(accounts=accounts, overlap=overlap),
     )

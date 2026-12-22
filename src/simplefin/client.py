@@ -291,7 +291,10 @@ class SimpleFINClient:
 
         A sync makes one request, plus one for each account that's new to the
         state when the request didn't start far enough back for it. SimpleFIN
-        Bridge limits how many requests you can make in a day.
+        Bridge limits how many requests you can make in a day. If that second
+        request doesn't return the account, the account is left out of the
+        result and the state, and the next sync tries again. Look in `errors`
+        for why.
 
         Pending transactions are never added to the state, and don't move a
         cursor. Ask for them with `include_pending` and they come back in
@@ -302,7 +305,10 @@ class SimpleFINClient:
             state: The state from the last sync, or None for the first.
             account_id: Sync only this account, or None for all accounts.
             overlap: How far before a cursor to start fetching. Raise it if
-                your institutions post transactions late.
+                your institutions post transactions late. The state forgets
+                transaction IDs older than the overlap, so a larger one takes
+                full effect from the sync after next: until then, a
+                transaction older than the previous overlap is skipped.
             include_pending: Whether to ask for pending transactions.
 
         Returns:
@@ -325,17 +331,19 @@ class SimpleFINClient:
         kwargs: dict[str, Any] = {"pending": include_pending, "tz": dt.UTC}
         account_set = self.get_transactions(account_id, start_date=start, **kwargs)
         errors = list(account_set.errors)
-        accounts = list(account_set.accounts)
-        if start > earliest:
-            # An account the state hasn't seen needs the whole range
-            for i, account in enumerate(accounts):
-                if account.id in state.accounts:
-                    continue
+        accounts: list[Account] = []
+        for account in account_set.accounts:
+            if start > earliest and account.id not in state.accounts:
+                # An account the state hasn't seen needs the whole range
                 again = self.get_transactions(account.id, start_date=earliest, **kwargs)
                 errors.extend(e for e in again.errors if e not in errors)
-                accounts[i] = next(
-                    (a for a in again.accounts if a.id == account.id), account
-                )
+                full = next((a for a in again.accounts if a.id == account.id), None)
+                # Without its full range, leave it out so the next sync tries
+                # again, rather than starting its cursor at recent data
+                if full is None:
+                    continue
+                account = full
+            accounts.append(account)
         try:
             result = merge(
                 state,

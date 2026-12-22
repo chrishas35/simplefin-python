@@ -215,7 +215,8 @@ How it works:
   missed, within the 90 days.
 - **Requests.** A sync makes one request. It makes another for each account
   that's new to the state, when the first request didn't go back far enough for
-  it. SimpleFIN Bridge limits how many requests you can make in a day, so sync
+  it. If that request doesn't return the account, the account is left out of the
+  result and the state, and the next sync tries again: check `errors`. SimpleFIN Bridge limits how many requests you can make in a day, so sync
   a few times a day, not in a loop.
 
 `sync` is a method on the client, and the state and merge logic is in plain

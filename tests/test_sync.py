@@ -216,6 +216,54 @@ def test_merge_skips_what_is_older_than_the_accounts_own_window():
     assert ids(second.new) == [("A", "t2")]
 
 
+def test_state_keeps_the_overlap_it_was_pruned_with():
+    result = merge_response(SyncState(), response({}), overlap=dt.timedelta(days=3))
+
+    saved = json.loads(json.dumps(result.state.to_dict()))
+
+    assert saved["overlap"] == 3 * 86400
+    assert SyncState.from_dict(saved).overlap == dt.timedelta(days=3)
+
+
+def test_state_without_an_overlap_uses_the_default():
+    state = SyncState.from_dict({"version": 1, "accounts": {}})
+
+    assert state.overlap == dt.timedelta(days=7)
+
+
+def test_a_larger_overlap_does_not_bring_back_forgotten_transactions():
+    first = merge_response(
+        SyncState(),
+        response({"transactions": [txn("old", 6), txn("t1", 1)]}),
+        overlap=dt.timedelta(days=3),
+    )
+    assert set(first.state.accounts["A"].seen) == {"t1"}
+
+    # "old" was forgotten, and the server returns it for the wider window
+    second = merge_response(
+        first.state,
+        response({"transactions": [txn("old", 6), txn("t1", 1), txn("t2", 0.5)]}),
+        overlap=dt.timedelta(days=10),
+    )
+
+    assert ids(second.new) == [("A", "t2")]
+    assert second.state.overlap == dt.timedelta(days=10)
+
+
+def test_a_smaller_overlap_applies_at_once():
+    first = merge_response(SyncState(), response({"transactions": [txn("t1", 1)]}))
+
+    second = merge_response(
+        first.state,
+        response({"transactions": [txn("late", 5), txn("t1", 1)]}),
+        overlap=dt.timedelta(days=3),
+    )
+
+    # Posted 5 days before the cursor, past the smaller overlap
+    assert second.new == ()
+    assert second.state.overlap == dt.timedelta(days=3)
+
+
 def test_window_start_without_state_is_the_longest_range():
     assert window_start(SyncState(), NOW) == (dt.date(2026, 9, 24), False)
 
@@ -339,19 +387,23 @@ def test_sync_fetches_a_new_account_in_full(httpx_mock: pytest_httpx.HTTPXMock):
     assert set(result.state.accounts) == {"A", "B"}
 
 
-def test_sync_keeps_a_new_account_the_second_request_lost(
+def test_sync_leaves_out_a_new_account_it_could_not_backfill(
     httpx_mock: pytest_httpx.HTTPXMock,
 ):
     state = SyncState(accounts={"A": AccountState(cursor=NOW)})
     httpx_mock.add_response(
         json=response({}, {"id": "B", "transactions": [txn("b1", 1)]})
     )
-    httpx_mock.add_response(json=response())
+    httpx_mock.add_response(json=response(errors=["Reconnect B"]))
 
     with SimpleFINClient("https://mock-simplefin/") as client:
         result = client.sync(state)
 
-    assert ids(result.new) == [("B", "b1")]
+    # B isn't reported or remembered, so the next sync backfills it again
+    assert result.new == ()
+    assert [a.id for a in result.accounts] == ["A"]
+    assert set(result.state.accounts) == {"A"}
+    assert result.errors == ("Reconnect B",)
 
 
 def test_sync_rejects_a_negative_overlap():
