@@ -1,3 +1,4 @@
+import dataclasses
 import datetime as dt
 import json
 import logging
@@ -10,6 +11,13 @@ from typing import Any, Self
 import httpx
 
 from simplefin.models import Account, AccountSet
+from simplefin.sync import (
+    DEFAULT_OVERLAP,
+    SyncResult,
+    SyncState,
+    merge,
+    window_start,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +52,10 @@ def midnight_timestamp(date: dt.date, tz: dt.tzinfo | None = None) -> int:
     the daylight saving offset in effect on that date applies.
     """
     return int(dt.datetime.combine(date, dt.time.min, tzinfo=tz).timestamp())
+
+
+def utcnow() -> dt.datetime:
+    return dt.datetime.now(dt.UTC)
 
 
 def ensure_client_initialized(func):
@@ -258,6 +270,85 @@ class SimpleFINClient:
         if pending:
             params["pending"] = 1
         return self._get_accounts_response(params)
+
+    @ensure_client_initialized
+    def sync(
+        self,
+        state: SyncState | None = None,
+        *,
+        account_id: str | None = None,
+        overlap: dt.timedelta = DEFAULT_OVERLAP,
+        include_pending: bool = False,
+    ) -> SyncResult:
+        """Get the transactions posted since the last sync, without repeats.
+
+        You keep the state: pass the `state` from the last result, or None for
+        the first sync, and store the new one. Each sync fetches from `overlap`
+        before the oldest account's cursor, which is the newest transaction
+        seen in it, and drops the transactions the state has seen. The first
+        sync, and the first time an account appears, fetch the last 90 days,
+        which is as far back as SimpleFIN Bridge goes.
+
+        A sync makes one request, plus one for each account that's new to the
+        state when the request didn't start far enough back for it. SimpleFIN
+        Bridge limits how many requests you can make in a day.
+
+        Pending transactions are never added to the state, and don't move a
+        cursor. Ask for them with `include_pending` and they come back in
+        `pending`, to replace the ones you stored. A transaction that posts
+        later is new then, possibly with a different ID.
+
+        Args:
+            state: The state from the last sync, or None for the first.
+            account_id: Sync only this account, or None for all accounts.
+            overlap: How far before a cursor to start fetching. Raise it if
+                your institutions post transactions late.
+            include_pending: Whether to ask for pending transactions.
+
+        Returns:
+            The new transactions, the pending ones, and the state to store.
+
+        Raises:
+            ValueError: `overlap` is negative.
+            UnexpectedResponseError: The response can't be read as SimpleFIN
+                data, or has a posted transaction with no ID.
+        """
+        if overlap < dt.timedelta(0):
+            raise ValueError("overlap must not be negative")
+        if state is None:
+            state = SyncState()
+        now = utcnow()
+        start, truncated = window_start(
+            state, now, account_id=account_id, overlap=overlap
+        )
+        earliest, _ = window_start(SyncState(), now)
+        kwargs: dict[str, Any] = {"pending": include_pending, "tz": dt.UTC}
+        account_set = self.get_transactions(account_id, start_date=start, **kwargs)
+        errors = list(account_set.errors)
+        accounts = list(account_set.accounts)
+        if start > earliest:
+            # An account the state hasn't seen needs the whole range
+            for i, account in enumerate(accounts):
+                if account.id in state.accounts:
+                    continue
+                again = self.get_transactions(account.id, start_date=earliest, **kwargs)
+                errors.extend(e for e in again.errors if e not in errors)
+                accounts[i] = next(
+                    (a for a in again.accounts if a.id == account.id), account
+                )
+        try:
+            result = merge(
+                state,
+                AccountSet(accounts=tuple(accounts), errors=tuple(errors)),
+                now=now,
+                first_cursor=dt.datetime.combine(earliest, dt.time.min, dt.UTC),
+                overlap=overlap,
+            )
+        except ValueError as e:
+            raise UnexpectedResponseError(
+                f"The SimpleFIN server returned an unexpected response: {e}"
+            ) from e
+        return dataclasses.replace(result, truncated=truncated)
 
     @ensure_client_initialized
     def get_info(self) -> dict[str, Any]:

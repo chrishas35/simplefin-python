@@ -20,6 +20,15 @@ object in a SimpleFIN response, and keeps that object in `raw`.
 
 ::: simplefin.Holding
 
+## Sync
+
+`SimpleFINClient.sync` takes and returns these. `SyncState` is the state you
+store between syncs.
+
+::: simplefin.SyncState
+
+::: simplefin.SyncResult
+
 ## Exceptions
 
 ::: simplefin.SimpleFINError
