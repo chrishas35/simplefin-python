@@ -80,11 +80,11 @@ Spending by payee over the last 7 days, large transactions, and accounts with
 problems, from one request. Write the data to a temp file, not into a repo:
 
 ```sh
-simplefin transactions --format json --lookback-days 7 --pending > "$TMPDIR/week.json"
+simplefin transactions --format json --lookback-days 7 --pending > "${TMPDIR:-/tmp}/week.json"
 ```
 
 ```sh
-python3 - "$TMPDIR/week.json" <<'PY'
+python3 - "${TMPDIR:-/tmp}/week.json" <<'PY'
 import json, sys
 from collections import defaultdict
 from datetime import datetime, timezone
