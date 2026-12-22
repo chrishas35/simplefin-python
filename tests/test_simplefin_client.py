@@ -2,6 +2,7 @@ import base64
 import datetime as dt
 import json
 import logging
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -13,7 +14,9 @@ from simplefin.client import (
     InvalidSetupTokenError,
     SimpleFINClient,
     SimpleFINError,
+    UnexpectedResponseError,
 )
+from simplefin.models import Account, AccountSet
 
 
 def test_get_access_url(httpx_mock: pytest_httpx.HTTPXMock):
@@ -71,9 +74,11 @@ def test_get_accounts(httpx_mock: pytest_httpx.HTTPXMock):
     )
 
     accounts = client.get_accounts()
-    assert len(accounts) == 2
-    assert accounts[0]["name"] == "SimpleFIN Savings"
-    assert accounts[1]["name"] == "SimpleFIN Checking"
+    assert [type(a) for a in accounts] == [Account, Account]
+    assert accounts[0].name == "SimpleFIN Savings"
+    assert accounts[0].balance == Decimal("114125.50")
+    assert accounts[1].name == "SimpleFIN Checking"
+    assert accounts[1].raw == accounts_response["accounts"][1]
 
 
 def test_get_account(httpx_mock: pytest_httpx.HTTPXMock):
@@ -90,8 +95,21 @@ def test_get_account(httpx_mock: pytest_httpx.HTTPXMock):
     )
 
     account = client.get_account(account_id)
-    assert account["name"] == "SimpleFIN Savings"
-    assert account["id"] == account_id
+    assert account is not None
+    assert account.name == "SimpleFIN Savings"
+    assert account.id == account_id
+
+
+def test_get_account_not_found(httpx_mock: pytest_httpx.HTTPXMock):
+    access_url = "https://mock-simplefin/access"
+    client = SimpleFINClient(access_url=access_url)
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{access_url}/accounts?account=Missing&balances-only=1&version=1",
+        json={"errors": [], "accounts": []},
+    )
+
+    assert client.get_account("Missing") is None
 
 
 def test_get_transactions(httpx_mock: pytest_httpx.HTTPXMock):
@@ -111,11 +129,14 @@ def test_get_transactions(httpx_mock: pytest_httpx.HTTPXMock):
     resp = client.get_transactions(
         account_id, start_date=start_date, tz=ZoneInfo("America/Chicago")
     )
-    assert len(resp["accounts"]) == 1
-    assert len(resp["accounts"][0]["transactions"]) == 4
-    assert type(resp["accounts"][0]["transactions"][0]["posted"]) is int
-    # assert transactions[0]["payee"] == "John's Fishin Shack"
-    # assert transactions[1]["payee"] == "Grocery store"
+    assert len(resp.accounts) == 1
+    transactions = resp.accounts[0].transactions
+    assert len(transactions) == 4
+    assert transactions[0].posted == dt.datetime(2025, 1, 10, 8, tzinfo=dt.UTC)
+    assert transactions[0].payee == "John's Fishin Shack"
+    assert transactions[1].payee == "Grocery store"
+    # The original response is kept, so it can be passed on unchanged
+    assert resp.raw == transactions_response
 
 
 def test_get_transactions_for_all_accounts(httpx_mock: pytest_httpx.HTTPXMock):
@@ -129,7 +150,85 @@ def test_get_transactions_for_all_accounts(httpx_mock: pytest_httpx.HTTPXMock):
 
     resp = client.get_transactions()
 
-    assert resp == {"errors": [], "accounts": []}
+    assert resp == AccountSet(accounts=())
+    assert resp.raw == {"errors": [], "accounts": []}
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        [],
+        {"errors": [], "accounts": [{"name": "No ID"}]},
+        {"errors": [], "accounts": [{"id": None, "name": "Null ID"}]},
+        {"errors": [], "accounts": [{"id": 1, "name": "Numeric ID"}]},
+        {"errors": [], "accounts": ["Demo Savings"]},
+        {"errors": [], "accounts": [{"id": "Demo Savings", "balance": "lots"}]},
+        {"errors": [], "accounts": [{"id": "Demo Savings", "balance-date": "today"}]},
+    ],
+    ids=[
+        "not-an-object",
+        "account-without-id",
+        "account-null-id",
+        "account-numeric-id",
+        "account-not-an-object",
+        "balance",
+        "date",
+    ],
+)
+def test_unexpected_response_raises(
+    httpx_mock: pytest_httpx.HTTPXMock, response: dict | list
+):
+    access_url = "https://mock-simplefin/access"
+    client = SimpleFINClient(access_url=access_url)
+    httpx_mock.add_response(
+        method="GET", url=f"{access_url}/accounts?version=1", json=response
+    )
+
+    with pytest.raises(UnexpectedResponseError, match="unexpected response"):
+        client.get_transactions()
+
+
+def test_get_transactions_errors_are_in_the_result(
+    httpx_mock: pytest_httpx.HTTPXMock,
+):
+    access_url = "https://mock-simplefin/access"
+    client = SimpleFINClient(access_url=access_url)
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{access_url}/accounts?version=1",
+        json={"errors": ERRORS, "accounts": []},
+    )
+
+    assert client.get_transactions().errors == tuple(ERRORS)
+
+
+@pytest.mark.parametrize(
+    "response",
+    [{}, {"errors": None, "accounts": None}],
+    ids=["omitted", "null"],
+)
+def test_missing_accounts_and_errors_are_empty(
+    httpx_mock: pytest_httpx.HTTPXMock, response: dict
+):
+    access_url = "https://mock-simplefin/access"
+    client = SimpleFINClient(access_url=access_url)
+    httpx_mock.add_response(
+        method="GET", url=f"{access_url}/accounts?version=1", json=response
+    )
+
+    assert client.get_transactions() == AccountSet()
+    assert client.errors == []
+
+
+def test_invalid_json_is_not_wrapped(httpx_mock: pytest_httpx.HTTPXMock):
+    access_url = "https://mock-simplefin/access"
+    client = SimpleFINClient(access_url=access_url)
+    httpx_mock.add_response(
+        method="GET", url=f"{access_url}/accounts?version=1", text="not json"
+    )
+
+    with pytest.raises(json.JSONDecodeError):
+        client.get_transactions()
 
 
 ERRORS = ["Connection to Example Bank may need attention"]
@@ -324,6 +423,7 @@ def test_uninitialized_client_raises():
 
 def test_exceptions_share_base_class():
     assert issubclass(ClientNotInitializedError, SimpleFINError)
+    assert issubclass(UnexpectedResponseError, SimpleFINError)
     assert issubclass(InvalidSetupTokenError, SimpleFINError)
 
 

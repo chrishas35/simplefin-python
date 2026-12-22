@@ -21,10 +21,10 @@ pip install simplefin
 
 ## Python library
 
-- The [guide](library/guide.md) covers creating a client, choosing a date
-  range and handling errors.
-- The [API reference](library/reference.md) documents the client's methods and
-  exceptions.
+- The [guide](library/guide.md) covers creating a client, reading accounts
+  and transactions, choosing a date range and handling errors.
+- The [API reference](library/reference.md) documents the client's methods,
+  the models it returns and its exceptions.
 
 To work on `simplefin` itself, see the
 [contributing guide](https://github.com/chrishas35/simplefin-python/blob/main/CONTRIBUTING.md).

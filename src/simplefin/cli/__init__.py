@@ -16,7 +16,12 @@ from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from simplefin.client import InvalidSetupTokenError, SimpleFINClient, SimpleFINError
+from simplefin.client import (
+    InvalidSetupTokenError,
+    SimpleFINClient,
+    SimpleFINError,
+    UnexpectedResponseError,
+)
 from simplefin.client import logger as client_logger
 
 DEFAULT_LOOKBACK_DAYS = 7
@@ -40,9 +45,14 @@ KEYRING_USERNAME = "access_url"
 _silence_client_warnings = logging.NullHandler()
 
 
-def epoch_to_date(epoch: int, tz: dt.tzinfo | None = None) -> dt.date:
-    """Return the date of a Unix timestamp in tz, or in the system time zone."""
-    return dt.datetime.fromtimestamp(epoch, tz).date()
+def text(value: object) -> str:
+    """Return value as table text, or an empty string for a missing value."""
+    return "" if value is None else str(value)
+
+
+def local_date(when: dt.datetime, tz: dt.tzinfo | None = None) -> dt.date:
+    """Return the date of a time in tz, or in the system time zone."""
+    return when.astimezone(tz).date()
 
 
 def parse_timezone(
@@ -85,6 +95,10 @@ class SimpleFINGroup(click.Group):
             raise AuthError(
                 "The setup token was rejected. Setup tokens can only be used "
                 "once, so create a new one in SimpleFIN Bridge."
+            ) from None
+        except UnexpectedResponseError:
+            raise ServerError(
+                "The SimpleFIN server returned an unexpected response."
             ) from None
         except SimpleFINError as e:
             raise click.ClickException(str(e)) from None
@@ -234,15 +248,15 @@ def accounts(format: str) -> None:
         for account in accounts:
             writer.writerow(
                 [
-                    account["id"],
-                    account["org"]["name"],
-                    account["name"],
-                    account["currency"],
-                    account["balance"],
+                    account.id,
+                    account.org.name,
+                    account.name,
+                    account.currency,
+                    account.balance,
                 ]
             )
     elif format == "json":
-        click.echo(json.dumps(accounts, indent=4, cls=DateTimeEncoder))
+        click.echo(json.dumps([a.raw for a in accounts], indent=4, cls=DateTimeEncoder))
     else:
         table = Table(title="SimpleFIN Accounts")
         table.add_column("Institution")
@@ -252,10 +266,10 @@ def accounts(format: str) -> None:
 
         for account in accounts:
             table.add_row(
-                account["org"]["name"],
-                account["name"],
-                str(account["balance"]),
-                account["id"],
+                text(account.org.name),
+                text(account.name),
+                text(account.balance),
+                account.id,
             )
 
         console = Console()
@@ -338,33 +352,31 @@ def transactions(
                 "currency",
             ]
         )
-        for account in resp["accounts"]:
-            for txn in account.get("transactions", []):
+        for account in resp.accounts:
+            for txn in account.transactions:
                 writer.writerow(
                     [
-                        account["id"],
-                        txn["id"],
-                        epoch_to_date(txn["posted"], tz).isoformat()
-                        if txn["posted"]
-                        else "",
-                        txn.get("payee"),
-                        txn.get("description"),
-                        txn["amount"],
-                        account["currency"],
+                        account.id,
+                        txn.id,
+                        local_date(txn.posted, tz).isoformat() if txn.posted else "",
+                        txn.payee,
+                        txn.description,
+                        txn.amount,
+                        account.currency,
                     ]
                 )
     elif format == "json":
-        click.echo(json.dumps(resp, indent=4))
+        click.echo(json.dumps(resp.raw, indent=4))
     else:
         console = Console()
         # Transactions are optional on an account, and empty accounts get no table
-        accounts = [a for a in resp["accounts"] if a.get("transactions")]
+        accounts = [a for a in resp.accounts if a.transactions]
         if not accounts:
             console.print("No transactions found")
 
         for account in accounts:
-            name_line = f"Transactions for {account['name']}"
-            id_line = f"Account ID: {account['id']}"
+            name_line = f"Transactions for {account.name or account.id}"
+            id_line = f"Account ID: {account.id}"
             # Rich wraps a title to the table's width, so widen narrow tables to
             # fit it, with two columns of margin on each side
             table = Table(
@@ -375,19 +387,17 @@ def transactions(
             table.add_column("Payee")
             table.add_column("Amount")
 
-            for txn in account["transactions"]:
-                posted = txn["posted"]
+            for txn in account.transactions:
                 # SimpleFIN Bridge filters date ranges on transacted_at, which
                 # is also the date a bank statement shows, so prefer it
+                when = txn.transacted_at or txn.posted
                 date = (
                     "Pending"
-                    if txn.get("pending") is True or posted == 0
-                    else epoch_to_date(txn.get("transacted_at") or posted, tz).strftime(
-                        "%d %b %Y"
-                    )
+                    if txn.pending or when is None
+                    else local_date(when, tz).strftime("%d %b %Y")
                 )
                 table.add_row(
-                    date, txn.get("payee") or txn["description"], str(txn["amount"])
+                    date, text(txn.payee or txn.description), text(txn.amount)
                 )
 
             console.print(table)

@@ -1,8 +1,9 @@
 # Library guide
 
 The `simplefin` package includes `SimpleFINClient`, a client for the SimpleFIN
-Bridge API. This guide covers connecting to SimpleFIN Bridge, choosing which
-transactions to fetch, and handling errors. The
+Bridge API. This guide covers connecting to SimpleFIN Bridge, reading accounts
+and transactions, choosing which transactions to fetch, and handling errors.
+The
 [API reference](reference.md) documents every method and argument.
 
 ## Create a client
@@ -30,6 +31,62 @@ with SimpleFINClient(access_url) as client:
 
 The client keeps the Access URL's credentials out of request URLs, so they
 don't appear in exception messages, tracebacks or logs.
+
+## Read accounts and transactions
+
+The client returns typed models rather than dictionaries. `get_accounts`
+returns a list of `Account`s, each with its balance and the `Organization` it's
+held at:
+
+```python
+with SimpleFINClient(access_url) as client:
+    for account in client.get_accounts():
+        print(account.org.name, account.name, account.balance, account.currency)
+```
+
+`get_account` returns one `Account`, or `None` when there's no account with
+that ID.
+
+`get_transactions` returns an `AccountSet`. Its `accounts` each hold their
+`transactions`:
+
+```python
+with SimpleFINClient(access_url) as client:
+    response = client.get_transactions()
+    for account in response.accounts:
+        for txn in account.transactions:
+            print(txn.transacted_at or txn.posted, txn.payee, txn.amount)
+```
+
+The models convert SimpleFIN's values to Python types:
+
+- **Money is a `Decimal`**, never a `float`, so amounts keep the digits the
+  server sent. `Decimal("-50.00")` prints as `-50.00`.
+- **Times are `datetime`s in UTC.** Use `astimezone()` to convert them, for
+  example `txn.posted.astimezone().date()` for the date in your system's time
+  zone.
+- **Pending transactions** have `pending` set and, until they post, a `posted`
+  of `None`.
+- **Missing fields are `None`**, or empty for `transactions`, `holdings` and
+  `extra`. Only an account's `id` is required, so any other field can be
+  `None` if the server leaves it out.
+
+SimpleFIN Bridge also reports investment `holdings` for some accounts. Data
+that the protocol doesn't define, which some institutions send, is in each
+account's and transaction's `extra`.
+
+Every model keeps the object it was built from, unchanged, in `raw`. Use it to
+store or pass on exactly what SimpleFIN sent:
+
+```python
+import json
+
+with SimpleFINClient(access_url) as client:
+    response = client.get_transactions()
+    print(json.dumps(response.raw))
+```
+
+The models are frozen dataclasses, so they can't be changed once created.
 
 ## Choose a date range
 
@@ -79,11 +136,12 @@ The client raises these exceptions:
 | --- | --- |
 | `ClientNotInitializedError` | A request was made by a client created without an Access URL. |
 | `InvalidSetupTokenError` | `get_access_url` was given a setup token that was rejected, for example because it was already claimed. |
+| `UnexpectedResponseError` | The server's response can't be read as SimpleFIN data, such as an account with no ID or a balance that isn't a number. |
 | `httpx.HTTPStatusError` | The server returned an error status. A 401 or 403 usually means the Access URL was revoked. |
 | `httpx.TransportError` | The server couldn't be reached, for example because of a timeout or a DNS failure. |
 
-`ClientNotInitializedError` and `InvalidSetupTokenError` are subclasses of
-`SimpleFINError`. The `httpx` exceptions come from
+`ClientNotInitializedError`, `InvalidSetupTokenError` and
+`UnexpectedResponseError` are subclasses of `SimpleFINError`. The `httpx` exceptions come from
 [HTTPX](https://www.python-httpx.org/exceptions/), which the client uses for
 requests.
 
@@ -101,3 +159,6 @@ with SimpleFINClient(access_url) as client:
     for error in client.errors:
         print(f"SimpleFIN reported a problem: {error}")
 ```
+
+The `AccountSet` from `get_transactions` also has the problems from that
+response in its `errors`.
