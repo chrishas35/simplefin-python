@@ -2,6 +2,7 @@ import datetime as dt
 import json
 import logging
 from base64 import b64decode
+from collections.abc import Callable
 from decimal import InvalidOperation
 from functools import wraps
 from types import TracebackType
@@ -9,7 +10,7 @@ from typing import Any, Self
 
 import httpx
 
-from simplefin.models import Account, AccountSet
+from simplefin.models import Account, AccountSet, ServerInfo
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,25 @@ def ensure_client_initialized(func):
         return func(self, *args, **kwargs)
 
     return wrapper
+
+
+def _parse[T](from_dict: Callable[[dict[str, Any]], T], response: httpx.Response) -> T:
+    """Build a model from a response, mapping a malformed body to an error."""
+    try:
+        return from_dict(response.json())
+    # json.JSONDecodeError is a ValueError, but leave it to the caller
+    except json.JSONDecodeError:
+        raise
+    except (
+        AttributeError,
+        KeyError,
+        TypeError,
+        ValueError,
+        InvalidOperation,
+    ) as e:
+        raise UnexpectedResponseError(
+            f"The SimpleFIN server returned an unexpected response: {e!r}"
+        ) from e
 
 
 class SimpleFINClient:
@@ -155,21 +175,7 @@ class SimpleFINClient:
         """Request /accounts, recording and logging the errors it reports."""
         response = self.client.get("/accounts", params=params)
         response.raise_for_status()
-        try:
-            account_set = AccountSet.from_dict(response.json())
-        # json.JSONDecodeError is a ValueError, but leave it to the caller
-        except json.JSONDecodeError:
-            raise
-        except (
-            AttributeError,
-            KeyError,
-            TypeError,
-            ValueError,
-            InvalidOperation,
-        ) as e:
-            raise UnexpectedResponseError(
-                f"The SimpleFIN server returned an unexpected response: {e!r}"
-            ) from e
+        account_set = _parse(AccountSet.from_dict, response)
         self.errors = list(account_set.errors)
         for error in self.errors:
             logger.warning("SimpleFIN error: %s", error)
@@ -260,12 +266,17 @@ class SimpleFINClient:
         return self._get_accounts_response(params)
 
     @ensure_client_initialized
-    def get_info(self) -> dict[str, Any]:
+    def get_info(self) -> ServerInfo:
         """Get the server's information, such as the protocol versions it supports.
 
         Returns:
-            The server's response, such as `{"versions": ["1.0"]}`.
+            The server's information. Its `raw` is the response, such as
+            `{"versions": ["1.0"]}`.
+
+        Raises:
+            UnexpectedResponseError: The response can't be read as SimpleFIN
+                data.
         """
         response = self.client.get("/info")
         response.raise_for_status()
-        return response.json()
+        return _parse(ServerInfo.from_dict, response)

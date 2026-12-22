@@ -5,7 +5,14 @@ from decimal import Decimal
 
 import pytest
 
-from simplefin.models import Account, AccountSet, Holding, Organization, Transaction
+from simplefin.models import (
+    Account,
+    AccountSet,
+    Holding,
+    Organization,
+    ServerInfo,
+    Transaction,
+)
 
 
 def load_fixture(name: str) -> dict:
@@ -179,3 +186,17 @@ def test_account_set_errors():
 
     assert account_set.errors == ("Bank down",)
     assert AccountSet.from_dict({"accounts": []}).errors == ()
+
+
+def test_server_info():
+    response = load_fixture("info")
+
+    info = ServerInfo.from_dict(response)
+
+    assert info.versions == ("1.0",)
+    assert info.raw is response
+
+
+def test_server_info_missing_versions_are_empty():
+    assert ServerInfo.from_dict({}) == ServerInfo()
+    assert ServerInfo.from_dict({"versions": None}).versions == ()

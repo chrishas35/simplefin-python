@@ -16,6 +16,7 @@ from keyring.errors import NoKeyringError, PasswordDeleteError
 
 from simplefin.cli import KEYRING_SERVICE, KEYRING_USERNAME, DateTimeEncoder, cli
 from simplefin.client import SimpleFINClient, SimpleFINError
+from simplefin.models import ServerInfo
 
 ACCESS_URL = "https://mock-simplefin/access"
 CENTRAL = ZoneInfo("America/Chicago")
@@ -450,7 +451,7 @@ def test_access_url_invalid(
 
 
 def test_client_error(runner: CliRunner, monkeypatch: pytest.MonkeyPatch):
-    def get_info(self: SimpleFINClient) -> dict:
+    def get_info(self: SimpleFINClient) -> ServerInfo:
         raise SimpleFINError("Something went wrong")
 
     monkeypatch.setattr(SimpleFINClient, "get_info", get_info)

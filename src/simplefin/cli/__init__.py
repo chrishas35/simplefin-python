@@ -415,13 +415,13 @@ def info(format: str) -> None:
     c = SimpleFINClient(access_url=load_access_url())
     info = c.get_info()
     if format == "json":
-        click.echo(json.dumps(info, indent=4))
+        click.echo(json.dumps(info.raw, indent=4))
     else:
         table = Table(title="SimpleFIN Info")
         table.add_column("Field")
         table.add_column("Value")
 
-        for field, value in info.items():
+        for field, value in info.raw.items():
             if isinstance(value, list):
                 value = ", ".join(str(v) for v in value)
             table.add_row(field, str(value))

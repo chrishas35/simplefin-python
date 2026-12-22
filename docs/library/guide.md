@@ -88,6 +88,19 @@ with SimpleFINClient(access_url) as client:
 
 The models are frozen dataclasses, so they can't be changed once created.
 
+## Check what the server supports
+
+`get_info` returns a `ServerInfo`. Its `versions` lists the protocol versions
+the server says it supports:
+
+```python
+with SimpleFINClient(access_url) as client:
+    print(client.get_info().versions)
+```
+
+Don't use `versions` to decide whether a feature is available. SimpleFIN
+Bridge's demo server answers version 2 requests while reporting only `1.0`.
+
 ## Choose a date range
 
 `get_transactions` returns transactions for one account, or for every account
