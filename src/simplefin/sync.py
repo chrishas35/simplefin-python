@@ -238,8 +238,10 @@ def merge(
             cursor = max(cursor, txn.posted)
         # Without errors, nothing is missing, so the cursor can catch up to now
         # even when the account had nothing new. With them, it only follows data.
+        # The state saves whole seconds, so drop the rest here; otherwise a
+        # saved cursor moves back and lets a forgotten ID return as new
         if not account_set.errors:
-            cursor = max(cursor, now)
+            cursor = max(cursor, now.replace(microsecond=0))
         # An ID older than the next window can't come back, so drop it
         floor = cursor - overlap
         accounts[account.id] = AccountState(

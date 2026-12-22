@@ -171,6 +171,20 @@ def test_a_clean_sync_moves_every_cursor_to_now():
     assert result.new == ()
 
 
+def test_a_saved_cursor_does_not_bring_back_a_forgotten_transaction():
+    now = NOW + dt.timedelta(microseconds=500_000)
+    data = response({"transactions": [txn("edge", 7), txn("t1", 1)]})
+    first = merge(
+        SyncState(), AccountSet.from_dict(data), now=now, first_cursor=EARLIEST
+    )
+    saved = SyncState.from_dict(json.loads(json.dumps(first.state.to_dict())))
+
+    second = merge(saved, AccountSet.from_dict(data), now=now, first_cursor=EARLIEST)
+
+    assert first.state == saved
+    assert second.new == ()
+
+
 def test_a_new_account_with_errors_starts_at_the_first_cursor():
     result = merge_response(SyncState(), response({}, errors=["Reconnect"]))
 
