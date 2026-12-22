@@ -7,6 +7,7 @@ from simplefin.client import (
     UnexpectedResponseError,
 )
 from simplefin.models import Account, AccountSet, Holding, Organization, Transaction
+from simplefin.sync import SyncResult, SyncState
 
 __all__ = [
     "Account",
@@ -17,6 +18,8 @@ __all__ = [
     "Organization",
     "SimpleFINClient",
     "SimpleFINError",
+    "SyncResult",
+    "SyncState",
     "Transaction",
     "UnexpectedResponseError",
     "cli",

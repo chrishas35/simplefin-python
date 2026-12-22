@@ -128,6 +128,101 @@ Some things to know about ranges:
 Pass `pending=True` to include pending transactions, when the server supports
 them.
 
+## Sync to your own database
+
+To keep your own copy of your transactions, call `sync` instead of choosing
+date ranges yourself. It returns the transactions posted since the last sync,
+without the ones you already have. You keep the state between syncs: `sync`
+takes the `SyncState` from the last sync and returns a new one in its result.
+
+This example stores transactions in SQLite and the state in a JSON file. The
+first run fetches the last 90 days, and each run after that adds only what's
+new:
+
+```python
+import json
+import sqlite3
+from pathlib import Path
+
+from simplefin import SimpleFINClient, SyncState
+
+state_file = Path("sync-state.json")
+state = (
+    SyncState.from_dict(json.loads(state_file.read_text()))
+    if state_file.exists()
+    else None
+)
+
+db = sqlite3.connect("transactions.db")
+db.execute(
+    "CREATE TABLE IF NOT EXISTS transactions"
+    " (account_id TEXT, id TEXT, posted TEXT, amount TEXT, description TEXT,"
+    " PRIMARY KEY (account_id, id))"
+)
+
+with SimpleFINClient(access_url) as client:
+    result = client.sync(state)
+
+for error in result.errors:
+    print(f"SimpleFIN reported a problem: {error}")
+
+with db:  # one transaction: all of the rows, or none
+    db.executemany(
+        "INSERT OR IGNORE INTO transactions VALUES (?, ?, ?, ?, ?)",
+        [
+            (account_id, t.id, t.posted.isoformat(), str(t.amount), t.description)
+            for account_id, t in result.new
+        ],
+    )
+
+# Save the state only after the rows are stored
+state_file.write_text(json.dumps(result.state.to_dict()))
+print(f"{len(result.new)} new transactions")
+```
+
+Store the new state only after you've stored the transactions. If your program
+stops in between, the next sync fetches the same transactions again, so make
+storing them safe to repeat, as the primary key does here.
+
+How it works:
+
+- **The cursor and the overlap.** For each account the state holds a cursor
+  and the IDs of the transactions near it. Each sync fetches from 7 days before
+  the earliest cursor, because institutions post late and backdate, and drops
+  the IDs it has seen, so a transaction that posts more than 7 days late is
+  missed. Pass `overlap` to change the 7 days: a larger one takes full effect from the
+  following sync, because the state has already forgotten the older IDs. The state stays small, because it
+  forgets IDs too old to come back.
+- **IDs are per account.** A transaction ID is only unique within its account,
+  so `new` holds `(account_id, transaction)` pairs, and you should key your
+  rows on both.
+- **Pending transactions** aren't deduplicated or remembered, and they don't
+  move the cursor. Pass `include_pending=True` and they come back in
+  `result.pending`, a snapshot to replace the pending rows you stored. When one
+  posts, it appears in `new`, possibly with a different ID than it had while
+  pending.
+- **The 90 day limit.** SimpleFIN Bridge returns at most 90 days in a request.
+  The first sync, and the first time an account appears, fetch the last 90
+  days: use `get_transactions` with date ranges for anything older.
+  `result.truncated` is true if an account's cursor is older than the limit,
+  which happens after a long gap between syncs or a long run of errors, so you
+  may be missing transactions.
+- **Errors.** `result.errors` has the problems SimpleFIN reported, such as a
+  connection that needs re-authenticating. SimpleFIN doesn't say which account
+  a problem is for, so the sync doesn't try to. Instead, a sync that comes back
+  with errors moves a cursor only to its account's newest transaction, not to
+  the time of the sync. A stale account can't skip past data it never
+  delivered, and the next sync, after you fix the connection, fetches what it
+  missed, within the 90 days.
+- **Requests.** A sync makes one request. It makes another for each account
+  that's new to the state, when the first request didn't go back far enough for
+  it. If that request doesn't return the account, the account is left out of the
+  result and the state, and the next sync tries again: check `errors`. SimpleFIN Bridge limits how many requests you can make in a day, so sync
+  a few times a day, not in a loop.
+
+`sync` is a method on the client, and the state and merge logic is in plain
+functions that do no I/O, so it can be reused with another kind of client.
+
 ## Handle errors
 
 The client raises these exceptions:
