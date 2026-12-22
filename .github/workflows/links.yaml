@@ -1,0 +1,39 @@
+name: Links
+
+# External links can break whenever another site changes, so check them every
+# week, not only when the docs change. Links between docs pages are checked by
+# the strict build in docs.yaml on every PR. Settings are in lychee.toml.
+on:
+  schedule:
+    - cron: "41 13 * * 1" # Mondays
+  pull_request:
+    paths:
+      - "**/*.md"
+      - lychee.toml
+      - .github/workflows/links.yaml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check Links
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read # check out the repository
+
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check links
+        uses: lycheeverse/lychee-action@v2.9.0
+        with:
+          args: >-
+            --no-progress
+            README.md CONTRIBUTING.md .github/SECURITY.md 'docs/**/*.md'

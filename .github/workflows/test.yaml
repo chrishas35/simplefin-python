@@ -213,6 +213,11 @@ jobs:
         if: ${{ !cancelled() }}
         run: uv run ruff check --output-format=github
 
+      - name: Check spelling
+        # Checks the code and the docs; allow words in a _typos.toml if needed
+        if: ${{ !cancelled() }}
+        run: uv run typos
+
       - name: Check the docs examples are up to date
         # The examples come from saved responses (see docs/_examples/examples.py)
         if: ${{ !cancelled() }}

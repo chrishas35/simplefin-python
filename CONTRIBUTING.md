@@ -42,7 +42,12 @@ uv run pytest          # tests, with coverage
 uv run ruff format     # format the code (CI runs it with --check)
 uv run ruff check      # lint
 uv run ty check        # type check
+uv run typos           # spelling, in the code and the docs
 ```
+
+If `typos` flags a word that's spelled correctly, such as a name, allow it in
+a `_typos.toml` file (see the
+[typos docs](https://github.com/crate-ci/typos/blob/master/docs/reference.md)).
 
 Coverage must stay at 100%. CI combines coverage from every Python version and
 operating system it tests, so a branch that only runs on one platform still
@@ -97,6 +102,10 @@ missing pages or anchors. To run the same build:
 ```
 uv run --group docs zensical build --strict
 ```
+
+Links to other sites are checked every week with
+[lychee](https://lychee.cli.rs/), and on pull requests that change Markdown
+files. The settings are in `lychee.toml`.
 
 Pull requests from this repository get a preview of the site on Cloudflare
 Workers, linked from the pull request as the `docs-preview` deployment. It's
