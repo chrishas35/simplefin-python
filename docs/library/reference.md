@@ -14,7 +14,11 @@ object in a SimpleFIN response, and keeps that object in `raw`.
 
 ::: simplefin.AccountSet
 
+::: simplefin.Connection
+
 ::: simplefin.Organization
+
+::: simplefin.ResponseError
 
 ::: simplefin.Transaction
 

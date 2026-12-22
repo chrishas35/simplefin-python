@@ -1,14 +1,7 @@
 {
-  "errors": [],
+  "errlist": [],
   "accounts": [
     {
-      "org": {
-        "domain": "beta-bridge.simplefin.org",
-        "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
-        "name": "SimpleFIN Demo",
-        "url": "https://beta-bridge.simplefin.org",
-        "id": "simplefin.demoorg"
-      },
       "id": "Demo Savings",
       "name": "SimpleFIN Savings",
       "currency": "USD",
@@ -16,16 +9,10 @@
       "available-balance": "114125.50",
       "balance-date": 1736553600,
       "transactions": [],
-      "holdings": []
+      "holdings": [],
+      "conn_id": "CON-SIMPLEFIN-DEMO"
     },
     {
-      "org": {
-        "domain": "beta-bridge.simplefin.org",
-        "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
-        "name": "SimpleFIN Demo",
-        "url": "https://beta-bridge.simplefin.org",
-        "id": "simplefin.demoorg"
-      },
       "id": "Demo Checking",
       "name": "SimpleFIN Checking",
       "currency": "USD",
@@ -33,7 +20,18 @@
       "available-balance": "24302.22",
       "balance-date": 1736553600,
       "transactions": [],
-      "holdings": []
+      "holdings": [],
+      "conn_id": "CON-SIMPLEFIN-DEMO"
+    }
+  ],
+  "connections": [
+    {
+      "conn_id": "CON-SIMPLEFIN-DEMO",
+      "name": "SimpleFIN Demo",
+      "org_id": "simplefin.demoorg",
+      "org_name": "SimpleFIN Bridge",
+      "org_url": "https://beta-bridge.simplefin.org",
+      "sfin_url": "https://beta-bridge.simplefin.org/simplefin"
     }
   ]
 }

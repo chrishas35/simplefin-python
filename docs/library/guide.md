@@ -35,14 +35,18 @@ don't appear in exception messages, tracebacks or logs.
 ## Read accounts and transactions
 
 The client returns typed models rather than dictionaries. `get_accounts`
-returns a list of `Account`s, each with its balance and the `Organization` it's
-held at:
+returns a list of `Account`s, each with its balance, its `Connection` and the
+`Organization` it's held at:
 
 ```python
 with SimpleFINClient(access_url) as client:
     for account in client.get_accounts():
         print(account.org.name, account.name, account.balance, account.currency)
 ```
+
+A connection is one login to an institution. Someone with two logins at the
+same bank has two connections, so use `account.connection.name`, such as
+`My Bank - Jill`, to tell their accounts apart.
 
 `get_account` returns one `Account`, or `None` when there's no account with
 that ID.
@@ -70,6 +74,11 @@ The models convert SimpleFIN's values to Python types:
 - **Missing fields are `None`**, or empty for `transactions`, `holdings` and
   `extra`. Only an account's `id` is required, so any other field can be
   `None` if the server leaves it out.
+
+The client asks for version 2 of the SimpleFIN protocol. Servers that don't
+support it send version 1 responses, which the models read too. Those have no
+connections, so each account's `conn_id` is `None` and its `connection` fields
+are all `None`, but `org` is still filled in.
 
 SimpleFIN Bridge also reports investment `holdings` for some accounts. Data
 that the protocol doesn't define, which some institutions send, is in each
@@ -159,6 +168,30 @@ with SimpleFINClient(access_url) as client:
     for error in client.errors:
         print(f"SimpleFIN reported a problem: {error}")
 ```
+
+Each problem is a `ResponseError`. It's data in the response, not an
+exception. `str()` gives its `message`, which is meant for your users, so
+sanitize it before displaying it, for example in HTML. It also has:
+
+- **`code`**, such as `con.auth` for a connection that needs
+  re-authenticating.
+- **`category`**, the part of the code before the dot: `gen` for a general
+  problem, `con` for a connection and `act` for an account. Handle a code you
+  don't recognize by its category, as the protocol asks.
+- **`conn_id`** or **`account_id`**, naming the connection or account the
+  problem is about.
+
+```python
+with SimpleFINClient(access_url) as client:
+    response = client.get_transactions()
+    connections = {c.id: c for c in response.connections}
+    for error in response.errors:
+        if error.category == "con" and error.conn_id in connections:
+            print(f"Reconnect {connections[error.conn_id].name}: {error}")
+```
+
+Servers that only support version 1 send each problem as a message alone, so
+its `code` and `category` are `None`.
 
 The `AccountSet` from `get_transactions` also has the problems from that
 response in its `errors`.

@@ -1,14 +1,7 @@
 {
-  "errors": [],
+  "errlist": [],
   "accounts": [
     {
-      "org": {
-        "domain": "beta-bridge.simplefin.org",
-        "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
-        "name": "SimpleFIN Demo",
-        "url": "https://beta-bridge.simplefin.org",
-        "id": "simplefin.demoorg"
-      },
       "id": "Demo Savings",
       "name": "SimpleFIN Savings",
       "currency": "USD",
@@ -69,7 +62,18 @@
           "shares": "550.0",
           "symbol": "AAPL"
         }
-      ]
+      ],
+      "conn_id": "CON-SIMPLEFIN-DEMO"
+    }
+  ],
+  "connections": [
+    {
+      "conn_id": "CON-SIMPLEFIN-DEMO",
+      "name": "SimpleFIN Demo",
+      "org_id": "simplefin.demoorg",
+      "org_name": "SimpleFIN Bridge",
+      "org_url": "https://beta-bridge.simplefin.org",
+      "sfin_url": "https://beta-bridge.simplefin.org/simplefin"
     }
   ]
 }

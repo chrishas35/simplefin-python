@@ -54,13 +54,7 @@ cog.out(
         "balance-date": 1797984000,
         "transactions": [],
         "holdings": [],
-        "org": {
-            "domain": "beta-bridge.simplefin.org",
-            "name": "SimpleFIN Demo",
-            "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
-            "url": "https://beta-bridge.simplefin.org",
-            "id": "simplefin.demoorg"
-        }
+        "conn_id": "CON-SIMPLEFIN-DEMO"
     },
     {
         "id": "Demo Checking",
@@ -71,13 +65,7 @@ cog.out(
         "balance-date": 1797984000,
         "transactions": [],
         "holdings": [],
-        "org": {
-            "domain": "beta-bridge.simplefin.org",
-            "name": "SimpleFIN Demo",
-            "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
-            "url": "https://beta-bridge.simplefin.org",
-            "id": "simplefin.demoorg"
-        }
+        "conn_id": "CON-SIMPLEFIN-DEMO"
     },
     {
         "id": "Demo Empty Account",
@@ -88,13 +76,7 @@ cog.out(
         "balance-date": 1797984000,
         "transactions": [],
         "holdings": [],
-        "org": {
-            "domain": "beta-bridge.simplefin.org",
-            "name": "SimpleFIN Demo",
-            "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
-            "url": "https://beta-bridge.simplefin.org",
-            "id": "simplefin.demoorg"
-        }
+        "conn_id": "CON-SIMPLEFIN-DEMO"
     }
 ]
 ```
@@ -157,7 +139,7 @@ cog.out(
 ```
 ❯ simplefin transactions "Demo Savings" --format json
 {
-    "errors": [],
+    "errlist": [],
     "accounts": [
         {
             "id": "Demo Savings",
@@ -221,13 +203,17 @@ cog.out(
                     "symbol": "AAPL"
                 }
             ],
-            "org": {
-                "domain": "beta-bridge.simplefin.org",
-                "name": "SimpleFIN Demo",
-                "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
-                "url": "https://beta-bridge.simplefin.org",
-                "id": "simplefin.demoorg"
-            }
+            "conn_id": "CON-SIMPLEFIN-DEMO"
+        }
+    ],
+    "connections": [
+        {
+            "conn_id": "CON-SIMPLEFIN-DEMO",
+            "name": "SimpleFIN Demo",
+            "org_id": "simplefin.demoorg",
+            "org_name": "SimpleFIN Bridge",
+            "org_url": "https://beta-bridge.simplefin.org",
+            "sfin_url": "https://beta-bridge.simplefin.org/simplefin"
         }
     ]
 }
