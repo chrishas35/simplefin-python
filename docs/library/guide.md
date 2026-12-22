@@ -190,7 +190,8 @@ How it works:
   and the IDs of the transactions near it. Each sync fetches from 7 days before
   the earliest cursor, because institutions post late and backdate, and drops
   the IDs it has seen, so a transaction that posts more than 7 days late is
-  missed. Pass `overlap` to change the 7 days. The state stays small, because it
+  missed. Pass `overlap` to change the 7 days: a larger one takes full effect from the
+  following sync, because the state has already forgotten the older IDs. The state stays small, because it
   forgets IDs too old to come back.
 - **IDs are per account.** A transaction ID is only unique within its account,
   so `new` holds `(account_id, transaction)` pairs, and you should key your
