@@ -1,6 +1,7 @@
 import csv
 import datetime as dt
 import json
+import logging
 import os
 import sys
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -15,12 +16,19 @@ from rich.table import Table
 from rich.text import Text
 
 from simplefin.client import SimpleFINClient
+from simplefin.client import logger as client_logger
 
 DEFAULT_LOOKBACK_DAYS = 7
 
 ACCESS_URL_ENV_VAR = "SIMPLEFIN_ACCESS_URL"
 KEYRING_SERVICE = "simplefin-python"
 KEYRING_USERNAME = "access_url"
+
+# Commands print the server's errors themselves, after their output, so this
+# keeps Python's last-resort handler from also printing the client's warnings.
+# It only covers the client's logger, and records still propagate to any
+# handlers an application configures.
+_silence_client_warnings = logging.NullHandler()
 
 
 def epoch_to_date(epoch: int, tz: dt.tzinfo | None = None) -> dt.date:
@@ -48,7 +56,13 @@ class DateTimeEncoder(json.JSONEncoder):
 
 @click.group()
 def cli():
-    pass
+    client_logger.addHandler(_silence_client_warnings)
+
+
+def echo_errors(client: SimpleFINClient) -> None:
+    """Print the errors from the client's last response to stderr."""
+    for error in client.errors:
+        click.echo(f"Warning: {error}", err=True)
 
 
 def load_access_url() -> str:
@@ -169,6 +183,7 @@ def accounts(format: str) -> None:
 
         console = Console()
         console.print(table)
+    echo_errors(c)
 
 
 @cli.command()
@@ -269,7 +284,6 @@ def transactions(
         accounts = [a for a in resp["accounts"] if a.get("transactions")]
         if not accounts:
             console.print("No transactions found")
-            return
 
         for account in accounts:
             name_line = f"Transactions for {account['name']}"
@@ -300,6 +314,7 @@ def transactions(
                 )
 
             console.print(table)
+    echo_errors(c)
 
 
 @cli.command()

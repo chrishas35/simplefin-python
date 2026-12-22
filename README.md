@@ -32,6 +32,12 @@ and one row per record. Posted dates use UTC (YYYY-MM-DD). Unposted dates
 are blank. Import identifiers and descriptions as text in spreadsheets to
 avoid interpreting their contents as numbers or formulas.
 
+When SimpleFIN reports a problem, such as a connection that needs
+re-authenticating, `accounts` and `transactions` print it to stderr as a
+warning after their output, since that account's data may be missing or out of
+date. Standard output stays clean for JSON and CSV. In Python, the client logs
+each problem as a warning and keeps the latest ones in `SimpleFINClient.errors`.
+
 Examples below leverage the SimpleFIN Bridge Demo Access URL of `https://demo:demo@beta-bridge.simplefin.org/simplefin`. Real world Account IDs will be in the format of `ACT-[guid]`.
 
 #### Get accounts
