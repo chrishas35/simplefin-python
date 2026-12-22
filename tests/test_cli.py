@@ -403,6 +403,37 @@ def test_invalid_response(
     )
 
 
+def test_unexpected_response(runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock):
+    response = load_fixture("accounts")
+    del response["accounts"][0]["id"]
+    httpx_mock.add_response(
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1", json=response
+    )
+
+    result = runner.invoke(cli, ["accounts"])
+
+    assert result.exit_code == 5
+    assert result.stderr == (
+        "Error: The SimpleFIN server returned an unexpected response.\n"
+    )
+
+
+@pytest.mark.parametrize("format", ["table", "csv"])
+def test_accounts_with_missing_fields(
+    runner: CliRunner, httpx_mock: pytest_httpx.HTTPXMock, format: str
+):
+    httpx_mock.add_response(
+        url=f"{ACCESS_URL}/accounts?balances-only=1&version=1",
+        json={"errors": [], "accounts": [{"id": "Demo Savings"}]},
+    )
+
+    result = runner.invoke(cli, ["accounts", "--format", format])
+
+    assert result.exit_code == 0
+    assert "Demo Savings" in result.stdout
+    assert "None" not in result.stdout
+
+
 @pytest.mark.parametrize("access_url", ["not a url", "https://example.com:abc"])
 def test_access_url_invalid(
     runner: CliRunner, monkeypatch: pytest.MonkeyPatch, access_url: str

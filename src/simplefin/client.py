@@ -1,11 +1,15 @@
 import datetime as dt
+import json
 import logging
 from base64 import b64decode
+from decimal import InvalidOperation
 from functools import wraps
 from types import TracebackType
-from typing import Self
+from typing import Any, Self
 
 import httpx
+
+from simplefin.models import Account, AccountSet
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +30,11 @@ class ClientNotInitializedError(SimpleFINError):
 
 class InvalidSetupTokenError(SimpleFINError):
     """Raised when a setup token is rejected while claiming an access URL."""
+
+
+class UnexpectedResponseError(SimpleFINError):
+    """Raised when a response can't be read as SimpleFIN data, such as an
+    account with no ID or a balance that isn't a number."""
 
 
 def midnight_timestamp(date: dt.date, tz: dt.tzinfo | None = None) -> int:
@@ -142,38 +151,64 @@ class SimpleFINClient:
         access_url = response.text
         return access_url
 
-    def _get_accounts_response(self, params: dict[str, str | int]) -> dict:
+    def _get_accounts_response(self, params: dict[str, str | int]) -> AccountSet:
         """Request /accounts, recording and logging the errors it reports."""
         response = self.client.get("/accounts", params=params)
         response.raise_for_status()
-        resp = response.json()
-        self.errors = resp.get("errors", [])
+        try:
+            account_set = AccountSet.from_dict(response.json())
+        # json.JSONDecodeError is a ValueError, but leave it to the caller
+        except json.JSONDecodeError:
+            raise
+        except (
+            AttributeError,
+            KeyError,
+            TypeError,
+            ValueError,
+            InvalidOperation,
+        ) as e:
+            raise UnexpectedResponseError(
+                f"The SimpleFIN server returned an unexpected response: {e!r}"
+            ) from e
+        self.errors = list(account_set.errors)
         for error in self.errors:
             logger.warning("SimpleFIN error: %s", error)
-        return resp
+        return account_set
 
     @ensure_client_initialized
-    def get_accounts(self):
-        """Get every account, with its balance but no transactions."""
+    def get_accounts(self) -> list[Account]:
+        """Get every account, with its balance but no transactions.
+
+        Returns:
+            The accounts.
+
+        Raises:
+            UnexpectedResponseError: The response can't be read as SimpleFIN
+                data.
+        """
         resp = self._get_accounts_response(
             {"balances-only": 1, "version": PROTOCOL_VERSION}
         )
-        return resp["accounts"]
+        return list(resp.accounts)
 
     @ensure_client_initialized
-    def get_account(self, account_id: str):
+    def get_account(self, account_id: str) -> Account | None:
         """Get one account, with its balance but no transactions.
-
-        Returns None if there's no account with that ID.
 
         Args:
             account_id: The account's ID, such as `ACT-...`.
+
+        Returns:
+            The account, or None if there's no account with that ID.
+
+        Raises:
+            UnexpectedResponseError: The response can't be read as SimpleFIN
+                data.
         """
         resp = self._get_accounts_response(
             {"account": account_id, "balances-only": 1, "version": PROTOCOL_VERSION}
         )
-        accounts = resp["accounts"]
-        return accounts[0] if accounts else None
+        return resp.accounts[0] if resp.accounts else None
 
     @ensure_client_initialized
     def get_transactions(
@@ -184,7 +219,7 @@ class SimpleFINClient:
         end_date: dt.date | None = None,
         pending: bool = False,
         tz: dt.tzinfo | None = None,
-    ):
+    ) -> AccountSet:
         """Retrieve transactions for one account, or all accounts if the ID is None.
 
         SimpleFIN Bridge selects transactions by when they happened, not when
@@ -200,8 +235,14 @@ class SimpleFINClient:
             tz: The time zone the dates are in. Defaults to the system time
                 zone.
 
+        Returns:
+            The accounts, each with its transactions in the range, and the
+                errors SimpleFIN reported.
+
         Raises:
             ValueError: `end_date` is before `start_date`.
+            UnexpectedResponseError: The response can't be read as SimpleFIN
+                data.
         """
         if start_date is not None and end_date is not None and end_date < start_date:
             raise ValueError("end_date must not be before start_date")
@@ -219,8 +260,12 @@ class SimpleFINClient:
         return self._get_accounts_response(params)
 
     @ensure_client_initialized
-    def get_info(self):
-        """Get the server's information, such as the protocol versions it supports."""
+    def get_info(self) -> dict[str, Any]:
+        """Get the server's information, such as the protocol versions it supports.
+
+        Returns:
+            The server's response, such as `{"versions": ["1.0"]}`.
+        """
         response = self.client.get("/info")
         response.raise_for_status()
         return response.json()

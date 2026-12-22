@@ -5,6 +5,21 @@ Everything below can be imported from the `simplefin` package, for example
 
 ::: simplefin.SimpleFINClient
 
+## Models
+
+The client returns these models. Each is a frozen dataclass, built from an
+object in a SimpleFIN response, and keeps that object in `raw`.
+
+::: simplefin.Account
+
+::: simplefin.AccountSet
+
+::: simplefin.Organization
+
+::: simplefin.Transaction
+
+::: simplefin.Holding
+
 ## Exceptions
 
 ::: simplefin.SimpleFINError
@@ -12,3 +27,5 @@ Everything below can be imported from the `simplefin` package, for example
 ::: simplefin.ClientNotInitializedError
 
 ::: simplefin.InvalidSetupTokenError
+
+::: simplefin.UnexpectedResponseError
