@@ -219,3 +219,20 @@ class AccountSet:
             errors=tuple(data.get("errors") or []),
             raw=data,
         )
+
+
+@dataclass(frozen=True, kw_only=True)
+class ServerInfo:
+    """What the server reports about itself, from its `/info` endpoint."""
+
+    versions: tuple[str, ...] = ()
+    """The protocol versions the server says it supports, such as `("1.0",)`.
+    Don't rely on this to check for a feature: SimpleFIN Bridge's demo server
+    answers version 2 requests while reporting only `1.0` here."""
+    raw: dict[str, Any] = field(default_factory=dict, repr=False, compare=False)
+    """The response, unchanged."""
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        """Build the server's information from a SimpleFIN `/info` response."""
+        return cls(versions=tuple(data.get("versions") or []), raw=data)

@@ -16,7 +16,7 @@ from simplefin.client import (
     SimpleFINError,
     UnexpectedResponseError,
 )
-from simplefin.models import Account, AccountSet
+from simplefin.models import Account, AccountSet, ServerInfo
 
 
 def test_get_access_url(httpx_mock: pytest_httpx.HTTPXMock):
@@ -368,7 +368,17 @@ def test_get_info(httpx_mock: pytest_httpx.HTTPXMock):
     httpx_mock.add_response(method="GET", url=f"{access_url}/info", json=info_response)
 
     info = client.get_info()
-    assert info["versions"] == ["1.0"]
+    assert info == ServerInfo(versions=("1.0",))
+    assert info.raw == info_response
+
+
+def test_get_info_unexpected_response(httpx_mock: pytest_httpx.HTTPXMock):
+    access_url = "https://mock-simplefin/access"
+    client = SimpleFINClient(access_url=access_url)
+    httpx_mock.add_response(method="GET", url=f"{access_url}/info", json=["1.0"])
+
+    with pytest.raises(UnexpectedResponseError, match="unexpected response"):
+        client.get_info()
 
 
 def test_access_url_credentials_sent_as_basic_auth(

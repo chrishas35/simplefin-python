@@ -6,7 +6,14 @@ from simplefin.client import (
     SimpleFINError,
     UnexpectedResponseError,
 )
-from simplefin.models import Account, AccountSet, Holding, Organization, Transaction
+from simplefin.models import (
+    Account,
+    AccountSet,
+    Holding,
+    Organization,
+    ServerInfo,
+    Transaction,
+)
 
 __all__ = [
     "Account",
@@ -15,6 +22,7 @@ __all__ = [
     "Holding",
     "InvalidSetupTokenError",
     "Organization",
+    "ServerInfo",
     "SimpleFINClient",
     "SimpleFINError",
     "Transaction",
