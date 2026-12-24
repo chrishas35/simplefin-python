@@ -1,18 +1,43 @@
+import csv
 import datetime as dt
 import json
+import logging
 import os
+import sys
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 # from datetime import date
 import click
+import httpx
+import keyring
+from keyring.errors import PasswordDeleteError
 from rich.cells import cell_len
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
 
-from simplefin.client import SimpleFINClient
+from simplefin.client import InvalidSetupTokenError, SimpleFINClient, SimpleFINError
+from simplefin.client import logger as client_logger
 
 DEFAULT_LOOKBACK_DAYS = 7
+
+# Exit codes, documented in the README. Click uses 1 for ClickException and 2
+# for usage errors.
+EXIT_ERROR = 1
+EXIT_USAGE = 2
+EXIT_AUTH = 3
+EXIT_NETWORK = 4
+EXIT_SERVER = 5
+
+ACCESS_URL_ENV_VAR = "SIMPLEFIN_ACCESS_URL"
+KEYRING_SERVICE = "simplefin-python"
+KEYRING_USERNAME = "access_url"
+
+# Commands print the server's errors themselves, after their output, so this
+# keeps Python's last-resort handler from also printing the client's warnings.
+# It only covers the client's logger, and records still propagate to any
+# handlers an application configures.
+_silence_client_warnings = logging.NullHandler()
 
 
 def epoch_to_date(epoch: int, tz: dt.tzinfo | None = None) -> dt.date:
@@ -38,9 +63,94 @@ class DateTimeEncoder(json.JSONEncoder):
         return super().default(o)
 
 
-@click.group()
+class AuthError(click.ClickException):
+    exit_code = EXIT_AUTH
+
+
+class NetworkError(click.ClickException):
+    exit_code = EXIT_NETWORK
+
+
+class ServerError(click.ClickException):
+    exit_code = EXIT_SERVER
+
+
+class SimpleFINGroup(click.Group):
+    """Turn client and HTTP errors into one-line messages and exit codes."""
+
+    def invoke(self, ctx: click.Context):
+        try:
+            return super().invoke(ctx)
+        except InvalidSetupTokenError:
+            raise AuthError(
+                "The setup token was rejected. Setup tokens can only be used "
+                "once, so create a new one in SimpleFIN Bridge."
+            ) from None
+        except SimpleFINError as e:
+            raise click.ClickException(str(e)) from None
+        except httpx.HTTPStatusError as e:
+            response = e.response
+            if response.status_code in (401, 403):
+                raise AuthError(
+                    "The SimpleFIN server denied access, so the access URL may "
+                    "have been revoked. Run `simplefin setup` with a new setup token."
+                ) from None
+            raise ServerError(
+                "The SimpleFIN server returned HTTP "
+                f"{response.status_code} {response.reason_phrase}."
+            ) from None
+        # The access URL is the only URL requested outside of setup
+        except (httpx.InvalidURL, httpx.UnsupportedProtocol):
+            raise click.ClickException(
+                "The access URL is invalid. Run `simplefin setup`, "
+                f"or set {ACCESS_URL_ENV_VAR}."
+            ) from None
+        except httpx.TransportError as e:
+            # Some errors, such as timeouts, can have an empty message
+            raise NetworkError(
+                f"Could not reach the SimpleFIN server: {str(e) or type(e).__name__}"
+            ) from None
+        except (httpx.RequestError, json.JSONDecodeError):
+            raise ServerError(
+                "The SimpleFIN server returned an invalid response."
+            ) from None
+
+
+@click.group(
+    cls=SimpleFINGroup,
+    epilog=f"""\b
+Exit codes:
+  {EXIT_ERROR}  Error, such as a missing or invalid access URL
+  {EXIT_USAGE}  Invalid command line usage
+  {EXIT_AUTH}  Setup token or access URL rejected
+  {EXIT_NETWORK}  Could not reach the SimpleFIN server
+  {EXIT_SERVER}  The SimpleFIN server returned an error or invalid response""",
+)
 def cli():
-    pass
+    client_logger.addHandler(_silence_client_warnings)
+
+
+def echo_errors(client: SimpleFINClient) -> None:
+    """Print the errors from the client's last response to stderr."""
+    for error in client.errors:
+        click.echo(f"Warning: {error}", err=True)
+
+
+def load_access_url() -> str:
+    """Return the access URL from the environment, or else from the keychain."""
+    access_url = os.getenv(ACCESS_URL_ENV_VAR)
+    if access_url:
+        return access_url
+    try:
+        access_url = keyring.get_password(KEYRING_SERVICE, KEYRING_USERNAME)
+    # Backends such as Secret Service can raise errors keyring doesn't wrap
+    except Exception as e:  # noqa: BLE001
+        click.echo(f"Could not read the access URL from the keychain: {e}", err=True)
+    if not access_url:
+        raise click.ClickException(
+            f"No access URL found. Run `simplefin setup`, or set {ACCESS_URL_ENV_VAR}."
+        )
+    return access_url
 
 
 @cli.command()
@@ -53,8 +163,9 @@ def cli():
 )
 def holdings(account_id: str | None, format: str) -> None:
     """Show investment holdings for an account or all accounts."""
-    client = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
+    client = SimpleFINClient(access_url=load_access_url())
     positions = client.get_holdings(account_id)
+    echo_errors(client)
 
     if format == "json":
         click.echo(json.dumps(positions, indent=4))
@@ -91,34 +202,95 @@ def holdings(account_id: str | None, format: str) -> None:
 
 
 @cli.command()
-def setup() -> None:
+@click.option(
+    "--print",
+    "print_url",
+    is_flag=True,
+    help="Print the access URL instead of storing it in the keychain",
+)
+def setup(print_url: bool) -> None:
     setup_token = click.prompt("Please provide your setup token", type=str)
-    access_url = SimpleFINClient.get_access_url(setup_token)
+    try:
+        access_url = SimpleFINClient.get_access_url(setup_token)
+    # A token that isn't base64 for an HTTP URL was never valid
+    except (ValueError, httpx.InvalidURL, httpx.UnsupportedProtocol):
+        raise AuthError(
+            "The setup token is not valid. Copy it again from SimpleFIN Bridge."
+        ) from None
 
     console = Console()
+    if not print_url:
+        try:
+            keyring.set_password(KEYRING_SERVICE, KEYRING_USERNAME, access_url)
+        # The token is already claimed, so fall back to printing on any error
+        except Exception as e:  # noqa: BLE001
+            console.print(f"\nCould not store the access URL in the keychain: {e}")
+        else:
+            console.print("\nAccess URL stored in the keychain.")
+            return
+
+    # Setup tokens can only be claimed once, so this is the only chance to save it
     console.print(f"\nAccess URL: {access_url}\n")
     console.print(
-        "For security reasons we do not store the access_url on disk for you."
+        f"Store it securely and set {ACCESS_URL_ENV_VAR} to use it, "
+        "as setup tokens are not reusable."
     )
-    console.print(
-        "Please securely store for future usage of simplefin as setup tokens are not reusable."
-    )
+
+
+def access_url_stored() -> bool:
+    """Return whether the keychain may hold an access URL."""
+    try:
+        return keyring.get_password(KEYRING_SERVICE, KEYRING_USERNAME) is not None
+    except Exception:  # noqa: BLE001
+        # The entry can't be ruled out if the keychain can't be read
+        return True
+
+
+@cli.command()
+def logout() -> None:
+    """Remove the access URL from the keychain."""
+    try:
+        keyring.delete_password(KEYRING_SERVICE, KEYRING_USERNAME)
+    except Exception as e:  # noqa: BLE001
+        # macOS raises PasswordDeleteError when deletion is refused, not only
+        # when nothing is stored, so check that the entry is really missing
+        if not isinstance(e, PasswordDeleteError) or access_url_stored():
+            raise click.ClickException(
+                f"Could not remove the access URL from the keychain: {e}"
+            ) from None
+        click.echo("No access URL is stored in the keychain.")
+    else:
+        click.echo("Access URL removed from the keychain.")
+    if os.getenv(ACCESS_URL_ENV_VAR):
+        click.echo(f"{ACCESS_URL_ENV_VAR} is still set and will be used.")
 
 
 @cli.command()
 @click.option(
     "--format",
-    type=click.Choice(["json", "table"], case_sensitive=False),
+    type=click.Choice(["json", "table", "csv"], case_sensitive=False),
     default="table",
     help="Specify output format",
 )
 def accounts(format: str) -> None:
-    c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
+    c = SimpleFINClient(access_url=load_access_url())
     accounts = c.get_accounts()
 
-    if format == "json":
-        console = Console()
-        console.print(json.dumps(accounts, indent=4, cls=DateTimeEncoder))
+    if format == "csv":
+        writer = csv.writer(sys.stdout, lineterminator="\n")
+        writer.writerow(["account_id", "institution", "name", "currency", "balance"])
+        for account in accounts:
+            writer.writerow(
+                [
+                    account["id"],
+                    account["org"]["name"],
+                    account["name"],
+                    account["currency"],
+                    account["balance"],
+                ]
+            )
+    elif format == "json":
+        click.echo(json.dumps(accounts, indent=4, cls=DateTimeEncoder))
     else:
         table = Table(title="SimpleFIN Accounts")
         table.add_column("Institution")
@@ -136,6 +308,7 @@ def accounts(format: str) -> None:
 
         console = Console()
         console.print(table)
+    echo_errors(c)
 
 
 @cli.command()
@@ -161,7 +334,7 @@ def accounts(format: str) -> None:
 )
 @click.option(
     "--format",
-    type=click.Choice(["json", "table"], case_sensitive=False),
+    type=click.Choice(["json", "table", "csv"], case_sensitive=False),
     default="table",
     help="Specify output format",
 )
@@ -195,21 +368,47 @@ def transactions(
     if end is not None and end < start:
         raise click.UsageError("--end-date must not be before the start date")
 
-    c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
+    c = SimpleFINClient(access_url=load_access_url())
     resp = c.get_transactions(
         account_id, start_date=start, end_date=end, pending=pending, tz=tz
     )
 
-    console = Console()
-
-    if format == "json":
-        console.print(json.dumps(resp, indent=4))
+    if format == "csv":
+        writer = csv.writer(sys.stdout, lineterminator="\n")
+        writer.writerow(
+            [
+                "account_id",
+                "transaction_id",
+                "posted",
+                "payee",
+                "description",
+                "amount",
+                "currency",
+            ]
+        )
+        for account in resp["accounts"]:
+            for txn in account.get("transactions", []):
+                writer.writerow(
+                    [
+                        account["id"],
+                        txn["id"],
+                        epoch_to_date(txn["posted"], tz).isoformat()
+                        if txn["posted"]
+                        else "",
+                        txn.get("payee"),
+                        txn.get("description"),
+                        txn["amount"],
+                        account["currency"],
+                    ]
+                )
+    elif format == "json":
+        click.echo(json.dumps(resp, indent=4))
     else:
+        console = Console()
         # Transactions are optional on an account, and empty accounts get no table
         accounts = [a for a in resp["accounts"] if a.get("transactions")]
         if not accounts:
             console.print("No transactions found")
-            return
 
         for account in accounts:
             name_line = f"Transactions for {account['name']}"
@@ -235,9 +434,12 @@ def transactions(
                         "%d %b %Y"
                     )
                 )
-                table.add_row(date, txn["payee"], str(txn["amount"]))
+                table.add_row(
+                    date, txn.get("payee") or txn["description"], str(txn["amount"])
+                )
 
             console.print(table)
+    echo_errors(c)
 
 
 @cli.command()
@@ -248,7 +450,7 @@ def transactions(
     help="Specify output format",
 )
 def info(format: str) -> None:
-    c = SimpleFINClient(access_url=os.getenv("SIMPLEFIN_ACCESS_URL"))
+    c = SimpleFINClient(access_url=load_access_url())
     info = c.get_info()
     if format == "json":
         click.echo(json.dumps(info, indent=4))

@@ -1,6 +1,6 @@
 name: Check PR
 
-on:
+on: # zizmor: ignore[concurrency-limits] -- see the note below permissions
   pull_request:
     # labeled/unlabeled re-check after labels change, including Autolabeler's
     types:
@@ -9,10 +9,9 @@ on:
 # Jobs get only the permissions they declare
 permissions: {}
 
-# A label change supersedes the check it raced with
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+# No concurrency group: labels often arrive a second apart, and a cancelled run
+# can be the one GitHub counts for the required check, blocking the PR. Runs
+# take seconds and each checks its own event's labels, so let them all finish.
 
 jobs:
   check-pr:

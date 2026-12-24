@@ -27,11 +27,13 @@ classifiers = [
 dependencies = [
     "click>=8.5.1",
     "httpx>=0.28.1",
+    "keyring>=25.7.0",
     "rich>=15.0.0",
     "tzdata>=2026.6 ; sys_platform == 'win32'",
 ]
 
 [project.urls]
+Documentation = "https://chrishas35.github.io/simplefin-python/"
 Source = "https://github.com/chrishas35/simplefin-python"
 Issues = "https://github.com/chrishas35/simplefin-python/issues"
 Changelog = "https://github.com/chrishas35/simplefin-python/releases"
@@ -51,6 +53,11 @@ dev = [
     "pytest-httpx>=0.36.2",
     "ruff>=0.17.8",
     "ty>=1.5.0",
+    "typos>=1.53.0",
+]
+docs = [
+    "mkdocstrings-python>=2.0.12",
+    "zensical>=0.1.7",
 ]
 
 [tool.hatch.version]

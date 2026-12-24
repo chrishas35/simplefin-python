@@ -1,0 +1,150 @@
+{
+  "errors": [],
+  "accounts": [
+    {
+      "id": "Demo Savings",
+      "name": "SimpleFIN Savings",
+      "currency": "USD",
+      "balance": "114405.51",
+      "available-balance": "114405.51",
+      "balance-date": 1797984000,
+      "transactions": [
+        {
+          "id": "1797926400",
+          "posted": 1797926400,
+          "amount": "-110.00",
+          "description": "Fishing bait",
+          "payee": "John's Fishin Shack",
+          "memo": "JOHNS FISHIN SHACK BAIT",
+          "transacted_at": 1797926400,
+          "mcc": "5812"
+        },
+        {
+          "id": "1797955200",
+          "posted": 1797955200,
+          "amount": "-30.00",
+          "description": "Grocery store",
+          "payee": "Grocery store",
+          "memo": "LOCAL GROCER STORE #1133",
+          "transacted_at": 1797955200,
+          "mcc": "5411"
+        },
+        {
+          "id": "1798012800",
+          "posted": 1798012800,
+          "amount": "-115.50",
+          "description": "Fishing bait",
+          "payee": "John's Fishin Shack",
+          "memo": "JOHNS FISHIN SHACK BAIT",
+          "transacted_at": 1798012800,
+          "mcc": "5812"
+        },
+        {
+          "id": "1798041600",
+          "posted": 1798041600,
+          "amount": "-25.50",
+          "description": "Grocery store",
+          "payee": "Grocery store",
+          "memo": "LOCAL GROCER STORE #1133",
+          "transacted_at": 1798041600,
+          "mcc": "5411"
+        }
+      ],
+      "holdings": [
+        {
+          "id": "25bc4910-4cb4-437b-9924-ee98003651c5",
+          "created": 345427200,
+          "cost_basis": "55.00",
+          "currency": "USD",
+          "description": "Shares of Apple",
+          "market_value": "105884.8",
+          "purchase_price": "0.10",
+          "shares": "550.0",
+          "symbol": "AAPL"
+        }
+      ],
+      "org": {
+        "domain": "beta-bridge.simplefin.org",
+        "name": "SimpleFIN Demo",
+        "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
+        "url": "https://beta-bridge.simplefin.org",
+        "id": "simplefin.demoorg"
+      }
+    },
+    {
+      "id": "Demo Checking",
+      "name": "SimpleFIN Checking",
+      "currency": "USD",
+      "balance": "24668.87",
+      "available-balance": "24668.87",
+      "balance-date": 1797984000,
+      "transactions": [
+        {
+          "id": "1797926400",
+          "posted": 1797926400,
+          "amount": "-143.39",
+          "description": "Fishing bait",
+          "payee": "John's Fishin Shack",
+          "memo": "JOHNS FISHIN SHACK BAIT",
+          "transacted_at": 1797926400,
+          "mcc": "5812"
+        },
+        {
+          "id": "1797955200",
+          "posted": 1797955200,
+          "amount": "-39.93",
+          "description": "Grocery store",
+          "payee": "Grocery store",
+          "memo": "LOCAL GROCER STORE #1133",
+          "transacted_at": 1797955200,
+          "mcc": "5411"
+        },
+        {
+          "id": "1798012800",
+          "posted": 1798012800,
+          "amount": "-150.05",
+          "description": "Fishing bait",
+          "payee": "John's Fishin Shack",
+          "memo": "JOHNS FISHIN SHACK BAIT",
+          "transacted_at": 1798012800,
+          "mcc": "5812"
+        },
+        {
+          "id": "1798041600",
+          "posted": 1798041600,
+          "amount": "-32.27",
+          "description": "Grocery store",
+          "payee": "Grocery store",
+          "memo": "LOCAL GROCER STORE #1133",
+          "transacted_at": 1798041600,
+          "mcc": "5411"
+        }
+      ],
+      "holdings": [],
+      "org": {
+        "domain": "beta-bridge.simplefin.org",
+        "name": "SimpleFIN Demo",
+        "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
+        "url": "https://beta-bridge.simplefin.org",
+        "id": "simplefin.demoorg"
+      }
+    },
+    {
+      "id": "Demo Empty Account",
+      "name": "SimpleFIN Empty Account",
+      "currency": "USD",
+      "balance": "0.00",
+      "available-balance": "0.00",
+      "balance-date": 1797984000,
+      "transactions": [],
+      "holdings": [],
+      "org": {
+        "domain": "beta-bridge.simplefin.org",
+        "name": "SimpleFIN Demo",
+        "sfin-url": "https://beta-bridge.simplefin.org/simplefin",
+        "url": "https://beta-bridge.simplefin.org",
+        "id": "simplefin.demoorg"
+      }
+    }
+  ]
+}

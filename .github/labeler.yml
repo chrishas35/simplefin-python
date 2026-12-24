@@ -34,7 +34,7 @@ build:
           # glob to match every file, so a list would miss mixed PRs such as
           # pyproject.toml + uv.lock
           - any-glob-to-all-files:
-              - '{.github/**,tests/**,pyproject.toml,uv.lock,renovate.json,.python-version}'
+              - '{.github/workflows/**,.github/*.yml,tests/**,pyproject.toml,uv.lock,renovate.json,.python-version}'
   # Keeps build off dependency updates, which often only touch workflows.
   # Must be wrapped in `all`: labeler merges a bare option into the `any`
   # above, which would label every other PR build.

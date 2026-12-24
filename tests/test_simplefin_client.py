@@ -1,6 +1,7 @@
 import base64
 import datetime as dt
 import json
+import logging
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -129,6 +130,56 @@ def test_get_transactions_for_all_accounts(httpx_mock: pytest_httpx.HTTPXMock):
     resp = client.get_transactions()
 
     assert resp == {"errors": [], "accounts": []}
+
+
+ERRORS = ["Connection to Example Bank may need attention"]
+
+
+@pytest.mark.parametrize(
+    "query, call",
+    [
+        ("balances-only=1&version=1", lambda c: c.get_accounts()),
+        (
+            "account=Demo%20Savings&balances-only=1&version=1",
+            lambda c: c.get_account("Demo Savings"),
+        ),
+        ("version=1", lambda c: c.get_transactions()),
+    ],
+    ids=["get_accounts", "get_account", "get_transactions"],
+)
+def test_server_errors_are_recorded_and_logged(
+    httpx_mock: pytest_httpx.HTTPXMock, caplog: pytest.LogCaptureFixture, query, call
+):
+    access_url = "https://mock-simplefin/access"
+    client = SimpleFINClient(access_url=access_url)
+    httpx_mock.add_response(
+        method="GET",
+        url=f"{access_url}/accounts?{query}",
+        json={"errors": ERRORS, "accounts": []},
+    )
+
+    with caplog.at_level(logging.WARNING, logger="simplefin.client"):
+        call(client)
+
+    assert client.errors == ERRORS
+    assert caplog.messages == [f"SimpleFIN error: {ERRORS[0]}"]
+
+
+def test_errors_reflect_the_last_response(httpx_mock: pytest_httpx.HTTPXMock):
+    access_url = "https://mock-simplefin/access"
+    client = SimpleFINClient(access_url=access_url)
+    assert client.errors == []
+    url = f"{access_url}/accounts?balances-only=1&version=1"
+    httpx_mock.add_response(
+        method="GET", url=url, json={"errors": ERRORS, "accounts": []}
+    )
+    # The errors list is required by the protocol, but tolerate servers that omit it
+    httpx_mock.add_response(method="GET", url=url, json={"accounts": []})
+
+    client.get_accounts()
+    client.get_accounts()
+
+    assert client.errors == []
 
 
 @pytest.mark.parametrize(
