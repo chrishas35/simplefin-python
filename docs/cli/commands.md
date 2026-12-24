@@ -100,6 +100,15 @@ cog.out(
 ```
 <!-- [[[end]]] -->
 
+## Get investment holdings
+
+`simplefin holdings [ACCOUNT_ID] [--format json|table]`
+
+Omit the account ID to list holdings across accounts. The JSON output maps
+each account ID to its holdings, with an empty list for accounts that report
+none. The command requests full account data because a balance-only response
+can omit holdings. It displays only the positions.
+
 ## Get transactions
 
 `simplefin transactions [ACCOUNT_ID] [--format FORMAT] [--lookback-days INTEGER | --start-date YYYY-MM-DD] [--end-date YYYY-MM-DD] [--timezone NAME] [--pending]`

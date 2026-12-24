@@ -219,6 +219,20 @@ class SimpleFINClient:
         return self._get_accounts_response(params)
 
     @ensure_client_initialized
+    def get_holdings(self, account_id: str | None = None):
+        """Return account IDs and the holdings reported for each account."""
+        # Balance-only responses may omit investment positions.
+        params: dict[str, str | int] = {"version": PROTOCOL_VERSION}
+        if account_id is not None:
+            params["account"] = account_id
+        accounts = self._get_accounts_response(params)["accounts"]
+        return {
+            account["id"]: account.get("holdings") or []
+            for account in accounts
+            if account_id is None or account["id"] == account_id
+        }
+
+    @ensure_client_initialized
     def get_info(self):
         """Get the server's information, such as the protocol versions it supports."""
         response = self.client.get("/info")

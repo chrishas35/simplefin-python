@@ -154,6 +154,54 @@ def load_access_url() -> str:
 
 
 @cli.command()
+@click.argument("account_id", type=str, required=False)
+@click.option(
+    "--format",
+    type=click.Choice(["json", "table"], case_sensitive=False),
+    default="table",
+    help="Specify output format",
+)
+def holdings(account_id: str | None, format: str) -> None:
+    """Show investment holdings for an account or all accounts."""
+    client = SimpleFINClient(access_url=load_access_url())
+    positions = client.get_holdings(account_id)
+    echo_errors(client)
+
+    if format == "json":
+        click.echo(json.dumps(positions, indent=4))
+        return
+
+    console = Console()
+    table = Table(title="SimpleFIN Holdings")
+    table.add_column("Account ID")
+    table.add_column("Symbol")
+    table.add_column("Description")
+    table.add_column("Shares")
+    table.add_column("Market value")
+    table.add_column("Currency")
+    for account, entries in positions.items():
+        for position in entries:
+            values = (
+                position.get(key)
+                for key in (
+                    "symbol",
+                    "description",
+                    "shares",
+                    "market_value",
+                    "currency",
+                )
+            )
+            table.add_row(
+                Text(account),
+                *(Text(str(value) if value is not None else "") for value in values),
+            )
+    if table.row_count:
+        console.print(table)
+    else:
+        console.print("No holdings found")
+
+
+@cli.command()
 @click.option(
     "--print",
     "print_url",
