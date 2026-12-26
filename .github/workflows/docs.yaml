@@ -14,7 +14,7 @@ on:
 env:
   UV_LOCKED: "1" # fail if uv.lock is out of date with pyproject.toml
   # renovate: datasource=npm depName=wrangler
-  WRANGLER_VERSION: 4.176.2
+  WRANGLER_VERSION: 4.177.0
 
 permissions: {}
 
